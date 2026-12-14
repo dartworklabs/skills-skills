@@ -19,7 +19,8 @@ Architecture (Functional Core, Imperative Shell):
    structural rules over a `SkillSnapshot`.
 
 Preconditions:
-    Requires Python >= 3.10 and PyYAML >= 6.0 (declared via PEP 723 metadata).
+    Requires Python >= 3.10, PyYAML >= 6.0, and markdown-it-py >= 3.0 (declared
+    via PEP 723 metadata).
 Effects:
     Importing this module performs no filesystem writes. If required runtime
     dependencies are absent, prints installation guidance to stderr and exits
@@ -28,16 +29,20 @@ Effects:
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from enum import Enum
+from html.parser import HTMLParser
 import os
 from pathlib import Path
 import re
 import stat
 import sys
 from typing import Any
+from urllib.parse import unquote
 
 try:
+    from markdown_it import MarkdownIt
     import yaml
 except ImportError as exc:
     print(
@@ -55,6 +60,133 @@ MAX_NAME_LENGTH: int = 64
 MAX_DESCRIPTION_LENGTH: int = 1024
 SKILL_NAME_RE: re.Pattern[str] = re.compile(r"\A[a-z0-9]+(-[a-z0-9]+)*\Z")
 FRONTMATTER_FIRST_CONTENT_LINE: int = 2
+W005_MAX_LINES: int = 300
+W005_MAX_WORDS: int = 3000
+MIN_SECRET_DISTINCT_CHARS: int = 8
+
+URI_SCHEME_RE: re.Pattern[str] = re.compile(r"\A[a-zA-Z][a-zA-Z0-9+.-]*:")
+PLACEHOLDER_CHARS: frozenset[str] = frozenset("<>{}$*")
+SUPPRESSION_RE: re.Pattern[str] = re.compile(
+    r'<!--\s*validate-skill:\s*ignore\s+(?P<rule>[A-Z]\d{3})\s+reason="(?P<reason>[^"]*)"\s*-->'
+)
+
+HOST_TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        "Read",
+        "Write",
+        "Edit",
+        "MultiEdit",
+        "Bash",
+        "Glob",
+        "Grep",
+        "TodoWrite",
+        "NotebookEdit",
+        "AskUserQuestion",
+        "WebFetch",
+        "WebSearch",
+        "Shell",
+        "StrReplace",
+    }
+)
+INLINE_CODE_SPAN_RE: re.Pattern[str] = re.compile(r"(`+)([^`\n]+?)\1")
+HOST_TOOL_PHRASE_RE: re.Pattern[str] = re.compile(
+    r"(?<![A-Za-z0-9_])("
+    + "|".join(sorted(HOST_TOOL_NAMES, key=len, reverse=True))
+    + r")[ \t]+tool\b"
+)
+HOST_UNIQUE_AND_PATH_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("TodoWrite", re.compile(r"\bTodoWrite\b")),
+    ("AskUserQuestion", re.compile(r"\bAskUserQuestion\b")),
+    ("mcp__ tool identifier", re.compile(r"(?<![A-Za-z0-9_])mcp__")),
+    ("~/.claude/ host path", re.compile(r"~/\.claude/")),
+    ("~/.cursor/ host path", re.compile(r"~/\.cursor/")),
+    ("~/.codex/ host path", re.compile(r"~/\.codex/")),
+    (".claude/skills/ host path", re.compile(r"(?<![A-Za-z0-9_.-])\.claude/skills/")),
+    (".cursor/skills/ host path", re.compile(r"(?<![A-Za-z0-9_.-])\.cursor/skills/")),
+    (
+        ".agents/skills/<skill> host path",
+        re.compile(
+            r"(?<![A-Za-z0-9_.-])\.agents/skills/"
+            r"(?!skm-bootstrap(?:/|$|[^A-Za-z0-9_-]))"
+            r"[A-Za-z0-9][A-Za-z0-9._-]*"
+        ),
+    ),
+    ("${CLAUDE_PLUGIN_ROOT} host variable", re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}")),
+)
+ATX_HEADING_RE: re.Pattern[str] = re.compile(r"^\s{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#*)?[ \t]*$")
+FENCE_RE: re.Pattern[str] = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+EXCLUDED_SECTION_EN_RE: re.Pattern[str] = re.compile(r"^(?:prerequisites|environment)(?:\b|$)")
+
+SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str], bool], ...] = (
+    ("GitHub token", re.compile(r"(?<![A-Za-z0-9_])gh[pousr]_(?P<body>[A-Za-z0-9_]{20,})"), True),
+    (
+        "GitHub fine-grained token",
+        re.compile(r"(?<![A-Za-z0-9_])github_pat_(?P<body>[A-Za-z0-9_]{20,})"),
+        True,
+    ),
+    (
+        "AWS access key ID",
+        re.compile(r"(?<![A-Za-z0-9])(?:AKIA|ASIA)(?P<body>[0-9A-Z]{16})(?![A-Za-z0-9])"),
+        True,
+    ),
+    (
+        "Slack token",
+        re.compile(r"(?<![A-Za-z0-9_])xox[a-zA-Z0-9]-(?P<body>[A-Za-z0-9-]{10,})"),
+        True,
+    ),
+    (
+        "Anthropic API key",
+        re.compile(r"(?<![A-Za-z0-9_-])sk-ant-(?P<body>[A-Za-z0-9_-]{20,})"),
+        True,
+    ),
+    (
+        "OpenAI API key",
+        re.compile(
+            r"(?<![A-Za-z0-9_-])sk-(?:proj|svcacct|admin)-(?P<body>[A-Za-z0-9_-]{20,})"
+        ),
+        True,
+    ),
+    (
+        "Google API key",
+        re.compile(r"(?<![A-Za-z0-9_-])AIza(?P<body>[0-9A-Za-z_-]{30,})"),
+        True,
+    ),
+    (
+        "Figma access token",
+        re.compile(r"(?<![A-Za-z0-9_])figd_(?P<body>[A-Za-z0-9_-]{20,})"),
+        True,
+    ),
+    (
+        "Notion integration token",
+        re.compile(r"(?<![A-Za-z0-9_])ntn_(?P<body>[A-Za-z0-9]{20,})"),
+        True,
+    ),
+    (
+        "Notion legacy secret token",
+        re.compile(r"(?<![A-Za-z0-9_])secret_(?P<body>[A-Za-z0-9]{30,})"),
+        True,
+    ),
+    (
+        "HuggingFace token",
+        re.compile(r"(?<![A-Za-z0-9_])hf_(?P<body>[A-Za-z0-9]{20,})"),
+        True,
+    ),
+    (
+        "Stripe live key",
+        re.compile(r"(?<![A-Za-z0-9_])(?:sk|rk)_live_(?P<body>[A-Za-z0-9]{20,})"),
+        True,
+    ),
+    (
+        "Telegram bot token",
+        re.compile(r"(?<![0-9])[0-9]{8,10}:(?P<body>[A-Za-z0-9_-]{32,})(?![A-Za-z0-9_-])"),
+        True,
+    ),
+    (
+        "PEM private key",
+        re.compile(r"-{5}BEGIN [A-Z0-9 ]*PRIVATE KEY-{5}"),
+        False,
+    ),
+)
 
 
 # =============================================================================
@@ -944,8 +1076,776 @@ def _validate_frontmatter(
     return errors, warnings
 
 
+@dataclass(frozen=True)
+class _ExtractedLink:
+    """Internal link target extracted from Markdown or HTML with its 1-based line."""
+
+    raw_target: str
+    line: LineNumber
+
+
+WARNING_RULE_BY_VALUE: dict[str, WarningRuleId] = {
+    rule.value: rule for rule in WarningRuleId
+}
+
+_MD_PARSER: MarkdownIt = MarkdownIt("commonmark").enable("table")
+
+
+class _HtmlLinkExtractor(HTMLParser):
+    """Minimal read-only HTML parser collecting `<a href>` and `<img src>` attributes."""
+
+    def __init__(self, base_line: int) -> None:
+        """Initialize extractor anchored at 1-based `base_line` in the source file."""
+        super().__init__(convert_charrefs=True)
+        self._base_line = base_line
+        self.links: list[_ExtractedLink] = []
+
+    def _record_tag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Record `href` on `<a>` or `src` on `<img>` tags with 1-based source line."""
+        target_attr = "href" if tag == "a" else ("src" if tag == "img" else None)
+        if target_attr is None:
+            return
+        rel_line, _ = self.getpos()
+        line_no = max(1, self._base_line + rel_line - 1)
+        for attr_name, attr_val in attrs:
+            if attr_name == target_attr and attr_val is not None:
+                self.links.append(_ExtractedLink(raw_target=attr_val, line=LineNumber(line_no)))
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Handle opening HTML tags."""
+        self._record_tag(tag.lower(), attrs)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Handle self-closing HTML tags."""
+        self._record_tag(tag.lower(), attrs)
+
+
+def _find_frontmatter_end_index(lines: list[str]) -> int | None:
+    """Return 0-based line index of closing `---` frontmatter delimiter, or `None`.
+
+    Preconditions:
+        `lines` is the list of lines from a Markdown file.
+    Returns:
+        The 0-based index of the closing `---` line if line 0 is `---` and a
+        matching closing `---` exists; otherwise `None`.
+    Effects:
+        Pure inspection with no side effects.
+    Failures:
+        None.
+    """
+    if not lines or lines[0].rstrip(" \t") != "---":
+        return None
+    for idx in range(1, len(lines)):
+        if lines[idx].rstrip(" \t") == "---":
+            return idx
+    return None
+
+
+def parse_suppressions(lines: list[str]) -> dict[int, list[tuple[WarningRuleId, str]]]:
+    """Parse line-level warning suppression comments into effective 1-based target lines.
+
+    Syntax:
+        `<!-- validate-skill: ignore <W001..W005> reason="<non-empty explanation>" -->`
+
+    Placement semantics:
+        - Inline comments (lines containing other non-comment content) apply ONLY
+          to their own 1-based line number.
+        - Standalone comment lines (optionally prefixed with YAML `#`) apply to
+          the immediately following line (`line + 1`) and also to `line` itself
+          for file-level or body-start warnings anchored on that line.
+        - Suppressions targeting error rules (`E001`–`E007`), unknown rule IDs,
+          or empty/whitespace `reason` values are ignored.
+
+    Preconditions:
+        `lines` is a list of text lines from a single file.
+    Returns:
+        Mapping from 1-based target line number to ordered list of
+        `(WarningRuleId, reason)` pairs.
+    Effects:
+        Pure string parsing with no side effects.
+    Failures:
+        None.
+    """
+    suppressions: dict[int, list[tuple[WarningRuleId, str]]] = {}
+    for idx, raw_line in enumerate(lines):
+        matches = list(SUPPRESSION_RE.finditer(raw_line))
+        if not matches:
+            continue
+
+        valid_entries: list[tuple[WarningRuleId, str]] = []
+        for match in matches:
+            rule_id = WARNING_RULE_BY_VALUE.get(match.group("rule"))
+            reason = match.group("reason").strip()
+            if rule_id is not None and reason:
+                valid_entries.append((rule_id, reason))
+
+        if not valid_entries:
+            continue
+
+        remainder = SUPPRESSION_RE.sub("", raw_line).strip()
+        is_standalone = remainder == "" or (
+            remainder.startswith("#") and remainder.lstrip("#").strip() == ""
+        )
+        line_no = idx + 1
+        target_lines = (line_no, line_no + 1) if is_standalone else (line_no,)
+        for target_line in target_lines:
+            suppressions.setdefault(target_line, []).extend(valid_entries)
+
+    return suppressions
+
+
+def scan_secrets_in_text(path: RelativePath, text: str) -> list[ErrorFinding]:
+    """Scan UTF-8 text line by line for high-entropy secret patterns (`E007`).
+
+    Security invariant:
+        Matched secret tokens or substrings are NEVER included in any returned
+        `ErrorFinding.message`. Only fixed pattern labels are emitted.
+
+    Preconditions:
+        `path` must be a `RelativePath` and `text` a `str`.
+    Returns:
+        List of `ErrorFinding(E007, ...)` for every detected non-placeholder
+        secret token or PEM private key header.
+    Effects:
+        Pure in-memory regex scanning with no side effects.
+    Failures:
+        Raises `TypeError` if `path` is not `RelativePath` or `text` is not `str`.
+    """
+    if not isinstance(path, RelativePath):
+        raise TypeError(f"path must be RelativePath, got {type(path).__name__}")
+    if not isinstance(text, str):
+        raise TypeError(f"text must be str, got {type(text).__name__}")
+
+    findings: list[ErrorFinding] = []
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        for label, pattern, check_entropy in SECRET_PATTERNS:
+            for match in pattern.finditer(line):
+                if check_entropy:
+                    body = match.group("body")
+                    distinct_alnum = {ch for ch in body.lower() if ch.isalnum()}
+                    if len(distinct_alnum) < MIN_SECRET_DISTINCT_CHARS:
+                        continue
+                findings.append(
+                    ErrorFinding(
+                        rule_id=ErrorRuleId.E007,
+                        path=path,
+                        line=LineNumber(line_no),
+                        message=(
+                            f"Potential {label} detected; remove credentials and secret "
+                            "material from skill files."
+                        ),
+                    )
+                )
+    return findings
+
+
+def _extract_html_links(html_snippet: str, base_line: int) -> list[_ExtractedLink]:
+    """Extract `<a href>` and `<img src>` targets from an HTML snippet."""
+    parser = _HtmlLinkExtractor(base_line=base_line)
+    parser.feed(html_snippet)
+    parser.close()
+    return parser.links
+
+
+def _extract_markdown_refs(
+    content: str,
+    fm_end_idx: int | None,
+) -> tuple[list[_ExtractedLink], list[str]]:
+    """Extract Markdown/HTML link targets and inline code spans outside code blocks.
+
+    Preconditions:
+        `content` is UTF-8 Markdown text; `fm_end_idx` is the 0-based closing
+        `---` line index when `SKILL.md` frontmatter should be blanked prior to
+        CommonMark parsing.
+    Returns:
+        `(links, backtick_spans)` where `links` contains Markdown inline links,
+        images, reference definitions, and HTML `<a href>`/`<img src>` entries
+        with 1-based line numbers, and `backtick_spans` contains inline code
+        span payloads for `W001`/`W002` reachability checks only.
+    Effects:
+        Pure in-memory CommonMark parsing with `markdown-it-py`.
+    Failures:
+        None.
+    """
+    raw_lines = content.splitlines()
+    if fm_end_idx is not None:
+        masked_lines = ["" if idx <= fm_end_idx else line for idx, line in enumerate(raw_lines)]
+        parse_text = "\n".join(masked_lines)
+    else:
+        parse_text = content
+
+    env: dict[str, Any] = {}
+    tokens = _MD_PARSER.parse(parse_text, env)
+
+    links: list[_ExtractedLink] = []
+    backtick_spans: list[str] = []
+
+    for token in tokens:
+        if token.type == "html_block":
+            base_line = (token.map[0] + 1) if token.map else 1
+            links.extend(_extract_html_links(token.content, base_line=base_line))
+        elif token.type == "inline" and token.children:
+            cur_line = (token.map[0] + 1) if token.map else 1
+            for child in token.children:
+                if child.type in ("softbreak", "hardbreak"):
+                    cur_line += 1
+                elif child.type == "link_open":
+                    href = child.attrs.get("href")
+                    if isinstance(href, str):
+                        links.append(
+                            _ExtractedLink(raw_target=href, line=LineNumber(max(1, cur_line)))
+                        )
+                elif child.type == "image":
+                    src = child.attrs.get("src")
+                    if isinstance(src, str):
+                        links.append(
+                            _ExtractedLink(raw_target=src, line=LineNumber(max(1, cur_line)))
+                        )
+                elif child.type == "html_inline":
+                    links.extend(
+                        _extract_html_links(child.content, base_line=max(1, cur_line))
+                    )
+                    if "\n" in child.content:
+                        cur_line += child.content.count("\n")
+                elif child.type == "code_inline":
+                    backtick_spans.append(child.content)
+                    if "\n" in child.content:
+                        cur_line += child.content.count("\n")
+
+    references = env.get("references")
+    if isinstance(references, dict):
+        for ref_info in references.values():
+            if not isinstance(ref_info, dict):
+                continue
+            href = ref_info.get("href")
+            ref_map = ref_info.get("map")
+            if isinstance(href, str):
+                ref_line = (ref_map[0] + 1) if (isinstance(ref_map, list) and ref_map) else 1
+                links.append(
+                    _ExtractedLink(raw_target=href, line=LineNumber(max(1, ref_line)))
+                )
+
+    return links, backtick_spans
+
+
+def _normalize_relative_target(
+    src_rel_path: str,
+    path_part: str,
+) -> tuple[str | None, bool]:
+    """Resolve a relative POSIX path against `src_rel_path` without filesystem I/O.
+
+    Preconditions:
+        `src_rel_path` is a normalized POSIX path inside the skill root and
+        `path_part` is a non-empty relative path (not starting with `/`).
+    Returns:
+        `(normalized_path, escaped_root)`: when `escaped_root` is `True`,
+        `normalized_path` is `None`; otherwise `normalized_path` is `""` for
+        the skill root itself or a normalized POSIX relative path.
+    Effects:
+        Pure path segment normalization.
+    Failures:
+        None.
+    """
+    stack = src_rel_path.split("/")[:-1]
+    for seg in path_part.split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == "..":
+            if not stack:
+                return None, True
+            stack.pop()
+        else:
+            stack.append(seg)
+    return "/".join(stack), False
+
+
+def _is_angle_bracket_placeholder(raw_line: str, raw_target: str, unquoted: str) -> bool:
+    """Detect CommonMark angle-bracket placeholder links like `[text](<path>)`."""
+    candidates = {raw_target, unquoted}
+    for cand in candidates:
+        if not cand or " " in cand:
+            continue
+        if f"(<{cand}>)" in raw_line or f": <{cand}>" in raw_line:
+            return True
+    return False
+
+
+def _validate_links_and_collect_targets(
+    src_rel_path: str,
+    content: str,
+    snapshot: SkillSnapshot,
+    fm_end_idx: int | None,
+) -> tuple[list[ErrorFinding], set[str]]:
+    """Evaluate `E005` and `E006` on a Markdown file and collect reachable targets.
+
+    Preconditions:
+        `src_rel_path` is an exact-case POSIX relative path present in
+        `snapshot.text_files`.
+    Returns:
+        `(errors, resolved_targets)` where `errors` contains `E005` and `E006`
+        findings and `resolved_targets` contains existing normalized file/dir
+        targets (plus `""` for root) reachable via links or inline backticks.
+    Effects:
+        Pure evaluation against `snapshot.existing_paths` and
+        `snapshot.existing_dirs` (exact case-sensitive string membership).
+    Failures:
+        None.
+    """
+    src_path = RelativePath(src_rel_path)
+    raw_lines = content.splitlines()
+    extracted_links, backtick_spans = _extract_markdown_refs(content, fm_end_idx=fm_end_idx)
+
+    errors: list[ErrorFinding] = []
+    seen_errors: set[tuple[ErrorRuleId, int, str]] = set()
+    resolved_targets: set[str] = set()
+
+    for link in extracted_links:
+        target = link.raw_target.strip()
+        if not target or target.startswith("#"):
+            continue
+        if URI_SCHEME_RE.match(target):
+            continue
+
+        unquoted = unquote(target)
+        if any(ch in PLACEHOLDER_CHARS for ch in unquoted):
+            continue
+
+        path_part = unquoted.split("#", 1)[0].split("?", 1)[0].strip()
+        if not path_part:
+            continue
+
+        raw_line = raw_lines[link.line.value - 1] if 1 <= link.line.value <= len(raw_lines) else ""
+
+        if path_part.startswith("/"):
+            key = (ErrorRuleId.E006, link.line.value, path_part)
+            if key not in seen_errors:
+                seen_errors.add(key)
+                errors.append(
+                    ErrorFinding(
+                        rule_id=ErrorRuleId.E006,
+                        path=src_path,
+                        line=link.line,
+                        message=(
+                            f"Absolute path link {path_part!r} violates skill self-containment; "
+                            "use a relative path inside the skill directory."
+                        ),
+                    )
+                )
+            continue
+
+        norm, escaped = _normalize_relative_target(src_rel_path, path_part)
+        if escaped or norm is None:
+            key = (ErrorRuleId.E006, link.line.value, path_part)
+            if key not in seen_errors:
+                seen_errors.add(key)
+                errors.append(
+                    ErrorFinding(
+                        rule_id=ErrorRuleId.E006,
+                        path=src_path,
+                        line=link.line,
+                        message=(
+                            f"Relative link {path_part!r} escapes the skill root directory."
+                        ),
+                    )
+                )
+            continue
+
+        is_dir_hint = path_part.endswith("/")
+        exists = (
+            norm == ""
+            or (norm in snapshot.existing_dirs if is_dir_hint else (
+                norm in snapshot.existing_paths or norm in snapshot.existing_dirs
+            ))
+        )
+        if exists:
+            resolved_targets.add(norm)
+            continue
+
+        if _is_angle_bracket_placeholder(raw_line, target, unquoted):
+            continue
+
+        key = (ErrorRuleId.E005, link.line.value, path_part)
+        if key not in seen_errors:
+            seen_errors.add(key)
+            errors.append(
+                ErrorFinding(
+                    rule_id=ErrorRuleId.E005,
+                    path=src_path,
+                    line=link.line,
+                    message=(
+                        f"Broken relative link {path_part!r} (resolved to {norm!r}) does not "
+                        "match any existing file or directory (case-sensitive)."
+                    ),
+                )
+            )
+
+    # Inline backtick spans count toward W001/W002 reachability ONLY (never E005/E006).
+    for span in backtick_spans:
+        candidate = span.strip()
+        if not candidate or any(ch.isspace() for ch in candidate):
+            continue
+        if candidate.startswith(("#", "/")) or URI_SCHEME_RE.match(candidate):
+            continue
+        if any(ch in PLACEHOLDER_CHARS for ch in candidate):
+            continue
+        path_part = candidate.split("#", 1)[0].split("?", 1)[0].strip()
+        if not path_part:
+            continue
+        norm, escaped = _normalize_relative_target(src_rel_path, path_part)
+        if escaped or norm is None:
+            continue
+        if norm == "" or norm in snapshot.existing_paths or norm in snapshot.existing_dirs:
+            resolved_targets.add(norm)
+
+    return errors, resolved_targets
+
+
+def _validate_symlink_issues(snapshot: SkillSnapshot) -> list[ErrorFinding]:
+    """Convert recorded `SkillSnapshot.symlink_issues` into `E006` findings."""
+    findings: list[ErrorFinding] = []
+    for issue in snapshot.symlink_issues:
+        reasons: list[str] = []
+        if issue.escapes_root:
+            reasons.append("escapes the skill root directory")
+        if issue.broken_target:
+            reasons.append("points to a nonexistent target")
+        reason_text = " and ".join(reasons)
+        findings.append(
+            ErrorFinding(
+                rule_id=ErrorRuleId.E006,
+                path=issue.path,
+                line=None,
+                message=(
+                    f"Symlink {issue.path.value!r} (-> {issue.target_display!r}) "
+                    f"{reason_text}."
+                ),
+            )
+        )
+    return findings
+
+
+def _expand_targets_to_files(
+    targets: set[str],
+    existing_paths: frozenset[str],
+    existing_dirs: frozenset[str],
+) -> set[str]:
+    """Expand resolved file and directory targets into concrete file paths."""
+    expanded: set[str] = set()
+    for target in targets:
+        if target == "":
+            expanded.update(existing_paths)
+        elif target in existing_paths:
+            expanded.add(target)
+        elif target in existing_dirs:
+            prefix = f"{target}/"
+            expanded.update(p for p in existing_paths if p.startswith(prefix))
+    return expanded
+
+
+def _check_w001_w002_reference_graph(
+    snapshot: SkillSnapshot,
+    targets_by_file: dict[str, set[str]],
+) -> list[WarningFinding]:
+    """Evaluate `W001` (2-hop) and `W002` (orphan) strictly over `references/**/*.md`.
+
+    Preconditions:
+        `targets_by_file` maps each Markdown file path in `snapshot.text_files`
+        to its resolved existing file/dir targets (from links and backticks).
+    Returns:
+        Sorted list of `WarningFinding` items for `W001` and `W002`.
+    Effects:
+        Pure graph traversal with no side effects.
+    Failures:
+        None.
+    """
+    reference_files = sorted(
+        p for p in snapshot.existing_paths if p.startswith("references/") and p.endswith(".md")
+    )
+    if not reference_files:
+        return []
+
+    expanded_edges: dict[str, set[str]] = {
+        src: _expand_targets_to_files(targets, snapshot.existing_paths, snapshot.existing_dirs)
+        for src, targets in targets_by_file.items()
+    }
+
+    direct_from_skill = expanded_edges.get("SKILL.md", set())
+
+    reachable_from_skill: set[str] = set()
+    queue: deque[str] = deque(["SKILL.md"])
+    visited: set[str] = {"SKILL.md"}
+    while queue:
+        current = queue.popleft()
+        for nxt in expanded_edges.get(current, ()):
+            reachable_from_skill.add(nxt)
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append(nxt)
+
+    linked_from_other_refs: set[str] = set()
+    for src, dsts in expanded_edges.items():
+        if src == "SKILL.md":
+            continue
+        for dst in dsts:
+            if dst != src:
+                linked_from_other_refs.add(dst)
+
+    warnings: list[WarningFinding] = []
+    for ref in reference_files:
+        if ref in direct_from_skill:
+            continue
+        if ref in reachable_from_skill or ref in linked_from_other_refs:
+            warnings.append(
+                WarningFinding(
+                    rule_id=WarningRuleId.W001,
+                    path=RelativePath(ref),
+                    line=None,
+                    message=(
+                        f"Reference {ref!r} is only reachable in 2+ hops via another "
+                        "file; link it directly from SKILL.md for 1-hop progressive disclosure."
+                    ),
+                )
+            )
+        else:
+            warnings.append(
+                WarningFinding(
+                    rule_id=WarningRuleId.W002,
+                    path=RelativePath(ref),
+                    line=None,
+                    message=(
+                        f"Orphan reference {ref!r} is unreachable from SKILL.md and other "
+                        "references; link it from SKILL.md or remove it."
+                    ),
+                )
+            )
+
+    return warnings
+
+
+def _is_excluded_w004_heading(title: str) -> bool:
+    """Return `True` if a heading title starts an excluded Prerequisites/Environment/전제 section."""
+    normalized = title.strip().rstrip(":").strip().lower()
+    if EXCLUDED_SECTION_EN_RE.match(normalized):
+        return True
+    if normalized == "전제" or normalized.startswith(("전제 ", "전제:", "전제(", "전제조건")):
+        return True
+    return False
+
+
+def _detect_w004_on_line(line: str) -> str | None:
+    """Return a concise description of the first host-coupled token/path on `line`, or `None`."""
+    cleaned = SUPPRESSION_RE.sub("", line)
+
+    for match in INLINE_CODE_SPAN_RE.finditer(cleaned):
+        span_body = match.group(2).strip()
+        if span_body in HOST_TOOL_NAMES:
+            return f"inline code host tool `{span_body}`"
+
+    phrase_match = HOST_TOOL_PHRASE_RE.search(cleaned)
+    if phrase_match is not None:
+        return f"host tool phrase '{phrase_match.group(1)} tool'"
+
+    for label, pattern in HOST_UNIQUE_AND_PATH_PATTERNS:
+        if pattern.search(cleaned) is not None:
+            return label
+
+    return None
+
+
+def _check_w004_portability(
+    rel_path: str,
+    content: str,
+    fm_end_idx: int | None,
+) -> list[WarningFinding]:
+    """Check a Markdown file for hardcoded host tool names and paths (`W004`).
+
+    Preconditions:
+        `rel_path` is a POSIX relative path to a Markdown file in the snapshot.
+    Returns:
+        List of `WarningFinding(W004, ...)` for offending lines outside H2/H3
+        `Prerequisites`, `Environment`, and `전제` sections.
+    Effects:
+        Pure line-by-line inspection with heading and fence tracking.
+    Failures:
+        None.
+    """
+    path = RelativePath(rel_path)
+    warnings: list[WarningFinding] = []
+    excluded_level: int | None = None
+    active_fence_char: str | None = None
+    active_fence_len: int = 0
+
+    for idx, line in enumerate(content.splitlines()):
+        line_no = idx + 1
+        in_frontmatter = fm_end_idx is not None and idx <= fm_end_idx
+
+        if not in_frontmatter:
+            fence_match = FENCE_RE.match(line)
+            if fence_match is not None:
+                marker = fence_match.group(1)
+                if active_fence_char is None:
+                    active_fence_char = marker[0]
+                    active_fence_len = len(marker)
+                elif (
+                    marker[0] == active_fence_char
+                    and len(marker) >= active_fence_len
+                    and line[fence_match.end() :].strip() == ""
+                ):
+                    active_fence_char = None
+                    active_fence_len = 0
+            elif active_fence_char is None:
+                heading_match = ATX_HEADING_RE.match(line)
+                if heading_match is not None:
+                    level = len(heading_match.group(1))
+                    title = heading_match.group(2)
+                    if excluded_level is not None and level <= excluded_level:
+                        excluded_level = None
+                    if excluded_level is None and level in (2, 3) and _is_excluded_w004_heading(
+                        title
+                    ):
+                        excluded_level = level
+                        continue
+
+        if excluded_level is not None:
+            continue
+
+        hit = _detect_w004_on_line(line)
+        if hit is not None:
+            warnings.append(
+                WarningFinding(
+                    rule_id=WarningRuleId.W004,
+                    path=path,
+                    line=LineNumber(line_no),
+                    message=(
+                        f"Host-specific reference ({hit}) reduces cross-agent portability; "
+                        "describe the action generically or move host setup under a "
+                        "Prerequisites/Environment section."
+                    ),
+                )
+            )
+
+    return warnings
+
+
+def _check_w005_body_length(
+    skill_md_text: str,
+    fm_end_idx: int | None,
+) -> WarningFinding | None:
+    """Emit `W005` when `SKILL.md` body exceeds 300 lines or 3,000 words.
+
+    Preconditions:
+        `skill_md_text` is the decoded text of `SKILL.md`, and `fm_end_idx` is
+        the 0-based closing `---` index if frontmatter is present.
+    Returns:
+        A `WarningFinding(W005, ...)` explicitly framed as a progressive-
+        disclosure review cue rather than a hard pass/fail threshold, or `None`.
+    Effects:
+        Pure counting with no side effects.
+    Failures:
+        None.
+    """
+    all_lines = skill_md_text.splitlines()
+    if fm_end_idx is not None:
+        body_lines = all_lines[fm_end_idx + 1 :]
+        body_start_line = min(len(all_lines), fm_end_idx + 2) if all_lines else 1
+    else:
+        body_lines = all_lines
+        body_start_line = 1
+
+    line_count = len(body_lines)
+    word_count = len("\n".join(body_lines).split())
+    if line_count > W005_MAX_LINES or word_count > W005_MAX_WORDS:
+        return WarningFinding(
+            rule_id=WarningRuleId.W005,
+            path=SKILL_MD_PATH,
+            line=LineNumber(max(1, body_start_line)),
+            message=(
+                f"SKILL.md body has {line_count} lines and {word_count} words "
+                f"(exceeds {W005_MAX_LINES} lines or {W005_MAX_WORDS:,} words); "
+                "this is a progressive-disclosure review cue, not a hard pass/fail threshold."
+            ),
+        )
+    return None
+
+
+def _candidate_suppression_lines(
+    warning: WarningFinding,
+    file_text: str,
+) -> list[int]:
+    """Return ordered 1-based line numbers where a suppression may apply to `warning`."""
+    if warning.line is None:
+        return [1]
+
+    candidates = [warning.line.value]
+    if warning.rule_id == WarningRuleId.W005:
+        lines = file_text.splitlines()
+        start_idx = max(0, warning.line.value - 1)
+        for idx in range(start_idx, len(lines)):
+            if lines[idx].strip():
+                first_non_blank = idx + 1
+                if first_non_blank not in candidates:
+                    candidates.append(first_non_blank)
+                break
+        if 1 not in candidates:
+            candidates.append(1)
+    return candidates
+
+
+def _apply_suppressions(
+    warnings: list[WarningFinding],
+    text_files: dict[str, str],
+) -> tuple[list[WarningFinding], list[SuppressedFinding]]:
+    """Partition warnings into active `WarningFinding` and `SuppressedFinding` lists.
+
+    Preconditions:
+        `warnings` contains only `WarningFinding` instances (`W001`–`W005`).
+    Returns:
+        `(active_warnings, suppressed_findings)` preserving input order.
+    Effects:
+        Pure filtering with no side effects.
+    Failures:
+        None.
+    """
+    suppressions_by_file: dict[str, dict[int, list[tuple[WarningRuleId, str]]]] = {
+        rel_path: parse_suppressions(content.splitlines())
+        for rel_path, content in text_files.items()
+    }
+
+    active: list[WarningFinding] = []
+    suppressed: list[SuppressedFinding] = []
+
+    for warning in warnings:
+        file_text = text_files.get(warning.path.value, "")
+        file_suppressions = suppressions_by_file.get(warning.path.value, {})
+        matched_reason: str | None = None
+        matched_line: int | None = None
+
+        for cand_line in _candidate_suppression_lines(warning, file_text):
+            for rule_id, reason in file_suppressions.get(cand_line, ()):
+                if rule_id == warning.rule_id:
+                    matched_reason = reason
+                    matched_line = cand_line
+                    break
+            if matched_reason is not None:
+                break
+
+        if matched_reason is not None and matched_line is not None:
+            suppressed.append(
+                SuppressedFinding(
+                    rule_id=warning.rule_id,
+                    path=warning.path,
+                    line=warning.line if warning.line is not None else LineNumber(matched_line),
+                    reason=matched_reason,
+                )
+            )
+        else:
+            active.append(warning)
+
+    return active, suppressed
+
+
 def validate_snapshot(snapshot: SkillSnapshot) -> ValidationReport:
-    """Validate an immutable `SkillSnapshot` using pure core rules.
+    """Validate an immutable `SkillSnapshot` using all pure core rules (`E001`–`E007`, `W001`–`W005`).
 
     Preconditions:
         `snapshot` must be a `SkillSnapshot` instance.
@@ -960,7 +1860,12 @@ def validate_snapshot(snapshot: SkillSnapshot) -> ValidationReport:
     if not isinstance(snapshot, SkillSnapshot):
         raise TypeError(f"snapshot must be SkillSnapshot, got {type(snapshot).__name__}")
 
+    errors: list[ErrorFinding] = []
+    raw_warnings: list[WarningFinding] = []
+
     skill_md_text = snapshot.text_files.get("SKILL.md")
+    skill_fm_end_idx: int | None = None
+
     if skill_md_text is None:
         if "SKILL.md" in snapshot.unreadable_files:
             msg = (
@@ -969,22 +1874,49 @@ def validate_snapshot(snapshot: SkillSnapshot) -> ValidationReport:
             )
         else:
             msg = "SKILL.md is missing from the skill root directory."
-        return ValidationReport(
-            errors=(
-                ErrorFinding(
-                    rule_id=ErrorRuleId.E001,
-                    path=SKILL_MD_PATH,
-                    line=None,
-                    message=msg,
-                ),
-            ),
-            warnings=(),
-            suppressed=(),
+        errors.append(
+            ErrorFinding(
+                rule_id=ErrorRuleId.E001,
+                path=SKILL_MD_PATH,
+                line=None,
+                message=msg,
+            )
         )
+    else:
+        skill_fm_end_idx = _find_frontmatter_end_index(skill_md_text.splitlines())
+        fm_errors, fm_warnings = _validate_frontmatter(snapshot, skill_md_text)
+        errors.extend(fm_errors)
+        raw_warnings.extend(fm_warnings)
 
-    errors, warnings = _validate_frontmatter(snapshot, skill_md_text)
+        w005_warning = _check_w005_body_length(skill_md_text, fm_end_idx=skill_fm_end_idx)
+        if w005_warning is not None:
+            raw_warnings.append(w005_warning)
+
+    errors.extend(_validate_symlink_issues(snapshot))
+
+    targets_by_file: dict[str, set[str]] = {}
+    for rel_path in sorted(snapshot.text_files.keys()):
+        content = snapshot.text_files[rel_path]
+        errors.extend(scan_secrets_in_text(RelativePath(rel_path), content))
+
+        if rel_path.lower().endswith(".md"):
+            fm_end = skill_fm_end_idx if rel_path == "SKILL.md" else None
+            link_errors, resolved_targets = _validate_links_and_collect_targets(
+                rel_path,
+                content,
+                snapshot,
+                fm_end_idx=fm_end,
+            )
+            errors.extend(link_errors)
+            targets_by_file[rel_path] = resolved_targets
+            raw_warnings.extend(_check_w004_portability(rel_path, content, fm_end_idx=fm_end))
+
+    if skill_md_text is not None:
+        raw_warnings.extend(_check_w001_w002_reference_graph(snapshot, targets_by_file))
+
+    active_warnings, suppressed_findings = _apply_suppressions(raw_warnings, snapshot.text_files)
     return ValidationReport(
         errors=tuple(errors),
-        warnings=tuple(warnings),
-        suppressed=(),
+        warnings=tuple(active_warnings),
+        suppressed=tuple(suppressed_findings),
     )

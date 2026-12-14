@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import string
 import sys
+
+from hypothesis import given, settings, strategies as st
 import pytest
 
 SCRIPT_PATH = (
@@ -274,7 +277,8 @@ def test_load_skill_snapshot_exact_case_and_bounded_reads(tmp_path: Path) -> Non
     assets_dir.mkdir(parents=True)
 
     (skill_dir / "SKILL.md").write_text(
-        "---\nname: demo-skill\ndescription: \"Use when testing snapshot loading.\"\n---\n",
+        "---\nname: demo-skill\ndescription: \"Use when testing snapshot loading.\"\n---\n\n"
+        "See [Guide](references/Guide.md).\n",
         encoding="utf-8",
     )
     (refs_dir / "Guide.md").write_text("# Guide\n", encoding="utf-8")
@@ -354,4 +358,454 @@ def test_load_skill_snapshot_rejects_missing_or_file_path(tmp_path: Path) -> Non
     regular_file.write_text("hello\n", encoding="utf-8")
     with pytest.raises(NotADirectoryError):
         m.load_skill_snapshot(regular_file)
+
+
+def _valid_skill_md(body: str) -> str:
+    """Return a valid SKILL.md document wrapping the given Markdown body."""
+    return (
+        "---\n"
+        "name: demo-skill\n"
+        'description: "Use when testing validator rules."\n'
+        "---\n\n"
+        f"{body}\n"
+    )
+
+
+def test_e005_broken_markdown_and_html_links_and_case_mismatch_pure_core() -> None:
+    """Broken links, images, reference definitions, HTML links, and case mismatches trigger E005."""
+    m = load_module()
+    body = (
+        "See [missing](references/missing.md).\n"
+        "Image ![pic](assets/missing.png).\n"
+        "Case mismatch [Create](references/Create.md).\n"
+        "Ref link [guide][missing-ref].\n"
+        '<a href="references/missing-html.md">HTML</a>\n'
+        '<img src="assets/missing-img.png" />\n'
+        "\n"
+        "<div>\n"
+        '  <a href="references/block-missing.md">Block</a>\n'
+        "</div>\n"
+        "\n"
+        "[missing-ref]: references/missing-ref.md\n"
+        "[unused-ref]: references/unused-missing.md\n"
+    )
+    snap = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md(body),
+            "references/create.md": "# Create\n",
+        },
+    )
+    report = m.validate_snapshot(snap)
+    e005_errors = [f for f in report.errors if f.rule_id == m.ErrorRuleId.E005]
+    messages = "\n".join(f.message for f in e005_errors)
+    for target in (
+        "references/missing.md",
+        "assets/missing.png",
+        "references/Create.md",
+        "references/missing-ref.md",
+        "references/unused-missing.md",
+        "references/missing-html.md",
+        "assets/missing-img.png",
+        "references/block-missing.md",
+    ):
+        assert target in messages, (target, messages)
+
+
+def test_e005_case_mismatch_detected_on_real_filesystem(tmp_path: Path) -> None:
+    """Case-mismatch links trigger E005 even on case-insensitive macOS APFS filesystems."""
+    m = load_module()
+    skill_dir = tmp_path / "demo-skill"
+    refs_dir = skill_dir / "references"
+    refs_dir.mkdir(parents=True)
+    (refs_dir / "create.md").write_text("# Create\n", encoding="utf-8")
+    (skill_dir / "SKILL.md").write_text(
+        _valid_skill_md("See [Create](references/Create.md)."),
+        encoding="utf-8",
+    )
+
+    snap = m.load_skill_snapshot(skill_dir)
+    report = m.validate_snapshot(snap)
+    assert any(f.rule_id == m.ErrorRuleId.E005 for f in report.errors)
+
+
+def test_e005_skips_uris_fragments_placeholders_and_code_contexts() -> None:
+    """URI schemes, fragments, template placeholders, and code spans/blocks do not trigger E005."""
+    m = load_module()
+    body = (
+        "External [web](https://example.com/not-a-file) and [mail](mailto:dev@example.com).\n"
+        "Local fragment [top](#overview) and valid [create](references/create.md#steps).\n"
+        "Placeholders: [p1](<path>), [p2](references/<name>.md), [p3](references/{mode}.md), "
+        "[p4](references/$FILE), [p5](references/*.md).\n"
+        "Inline code `[broken](references/nope.md)` and `references/also-nope.md`.\n"
+        "\n"
+        "```markdown\n"
+        "[fenced](references/fenced-missing.md)\n"
+        '<a href="references/fenced-html.md">nope</a>\n'
+        "```\n"
+        "\n"
+        "    [indented](references/indented-missing.md)\n"
+    )
+    snap = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md(body),
+            "references/create.md": "# Create\n",
+        },
+    )
+    report = m.validate_snapshot(snap)
+    assert report.errors == ()
+    assert report.warnings == ()
+
+
+def test_e006_escaping_links_absolute_links_and_symlinks(tmp_path: Path) -> None:
+    """Escaping ../ links, /abs links, and escaping/dangling symlinks trigger E006."""
+    m = load_module()
+    body = (
+        "Escape [out](../outside.md).\n"
+        "Absolute [abs](/abs/path.md).\n"
+        'HTML abs <a href="/etc/hosts">hosts</a>.\n'
+        "Valid ref [a](references/a.md).\n"
+    )
+    snap = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md(body),
+            "references/a.md": "Back to [root](../SKILL.md) and bad [escape](../../outside.md).\n",
+        },
+    )
+    report = m.validate_snapshot(snap)
+    e006_errors = [f for f in report.errors if f.rule_id == m.ErrorRuleId.E006]
+    assert len(e006_errors) == 4
+    # In-root ../SKILL.md from references/a.md must NOT trigger E006 or E005.
+    assert not any(f.rule_id == m.ErrorRuleId.E005 for f in report.errors)
+
+    # Real tmp_path filesystem symlink checks
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside\n", encoding="utf-8")
+    skill_dir = tmp_path / "demo-skill"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(_valid_skill_md("# Clean"), encoding="utf-8")
+    (skill_dir / "escape.md").symlink_to(outside)
+    (skill_dir / "dangling.md").symlink_to("references/nonexistent.md")
+
+    fs_report = m.validate_snapshot(m.load_skill_snapshot(skill_dir))
+    fs_e006 = [f for f in fs_report.errors if f.rule_id == m.ErrorRuleId.E006]
+    assert {f.path.value for f in fs_e006} == {"escape.md", "dangling.md"}
+
+
+def test_e007_detects_all_secret_patterns_without_echoing_and_ignores_placeholders() -> None:
+    """High-entropy synthetic secrets trigger E007 with zero matched text echoed; placeholders pass."""
+    m = load_module()
+    # Construct all synthetic secret tokens dynamically so no literal secret exists in tests.
+    synthetic_secrets = [
+        "ghp_" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1wX2",
+        "github_pat_" + "11ABCDEFG234567890_hIjKlMnOpQrStUvWxYz0123456789",
+        "AKIA" + "IOSFODNN7EXAMPLE",
+        "ASIA" + "9876543210ABCDEF",
+        "xoxb-" + "1234567890-9876543210-aBcDeFgHiJkLmNoPqR",
+        "sk-ant-" + "api03-aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV",
+        "sk-proj-" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV",
+        "sk-svcacct-" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV",
+        "sk-admin-" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV",
+        "AIza" + "SyDaB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV",
+        "figd_" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV",
+        "ntn_" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV",
+        "secret_" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1wX2yZ3",
+        "hf_" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1wX2",
+        "sk_live_" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV",
+        "rk_live_" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV",
+        "123456789" + ":AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw",
+        "-----BEGIN " + "RSA PRIVATE KEY-----",
+    ]
+    for token in synthetic_secrets:
+        findings = m.scan_secrets_in_text(m.RelativePath("SKILL.md"), f"value = {token}\n")
+        assert len(findings) >= 1, f"Expected E007 for pattern starting with {token[:6]}"
+        for finding in findings:
+            assert finding.rule_id == m.ErrorRuleId.E007
+            assert token not in finding.message
+            assert token[4:] not in finding.message
+
+    # Low-entropy placeholders (< 8 distinct lowercase chars in body) must NOT trigger E007.
+    placeholders = [
+        "ghp_" + "x" * 36,
+        "sk-ant-" + "a" * 32,
+        "AKIA" + "X" * 16,
+        "hf_" + "abcd" * 8,
+    ]
+    for placeholder in placeholders:
+        findings = m.scan_secrets_in_text(m.RelativePath("SKILL.md"), f"example = {placeholder}\n")
+        assert findings == [], f"Placeholder should not trigger E007: {placeholder[:8]}"
+
+    # Repository hygiene self-check: neither validate_skill.py nor this test file contains secrets.
+    assert m.scan_secrets_in_text(
+        m.RelativePath("skills/skills-engineering/scripts/validate_skill.py"),
+        SCRIPT_PATH.read_text(encoding="utf-8"),
+    ) == []
+    assert m.scan_secrets_in_text(
+        m.RelativePath("tests/test_validate_skill.py"),
+        Path(__file__).read_text(encoding="utf-8"),
+    ) == []
+
+
+def test_w001_two_hop_reference_warns_while_direct_sibling_crosslink_passes() -> None:
+    """2-hop reference triggers W001; cross-link between two directly linked references does not."""
+    m = load_module()
+    two_hop = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md("Read [A](references/a.md)."),
+            "references/a.md": "Also see [B](b.md).\n",
+            "references/b.md": "# B\n",
+        },
+    )
+    report_2hop = m.validate_snapshot(two_hop)
+    assert report_2hop.errors == ()
+    assert [(f.rule_id, f.path.value) for f in report_2hop.warnings] == [
+        (m.WarningRuleId.W001, "references/b.md")
+    ]
+
+    sibling = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md("Read [A](references/a.md) and [B](references/b.md)."),
+            "references/a.md": "Cross-link to [B](b.md).\n",
+            "references/b.md": "Cross-link to [A](a.md).\n",
+        },
+    )
+    report_sibling = m.validate_snapshot(sibling)
+    assert report_sibling.errors == ()
+    assert report_sibling.warnings == ()
+
+
+def test_w002_orphan_scoping_directory_links_and_backtick_reachability() -> None:
+    """W002 flags unreachable references/**/*.md only, supports dir links and backtick reachability."""
+    m = load_module()
+    orphan_snap = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md(
+                "Backtick ref `references/guide.md` and non-existent example `references/example-only.md`."
+            ),
+            "references/guide.md": "# Guide\n",
+            "references/orphan.md": "Self link [self](orphan.md).\n",
+            "evals/foo.md": "# Eval\n",
+            "assets/bar.md": "# Asset\n",
+            "LICENSE": "Apache-2.0\n",
+            "scripts/helper.py": "print('ok')\n",
+        },
+    )
+    report = m.validate_snapshot(orphan_snap)
+    assert report.errors == ()
+    assert [(f.rule_id, f.path.value) for f in report.warnings] == [
+        (m.WarningRuleId.W002, "references/orphan.md")
+    ]
+
+    dir_link_snap = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md("See all guides in [references](references/)."),
+            "references/a.md": "# A\n",
+            "references/sub/b.md": "# B\n",
+        },
+    )
+    dir_report = m.validate_snapshot(dir_link_snap)
+    assert dir_report.errors == ()
+    assert dir_report.warnings == ()
+
+
+def test_w004_tool_and_host_path_detection_and_section_exclusions() -> None:
+    """W004 catches host tools/paths while ignoring ordinary English and Prerequisites/Environment/전제."""
+    m = load_module()
+    trigger_lines = [
+        "Invoke `Read` to inspect files.",
+        "Invoke `Bash` to run commands.",
+        "Use the Read tool directly.",
+        "Update TodoWrite before proceeding.",
+        "Call AskUserQuestion when unsure.",
+        "Query mcp__notion_search for context.",
+        "Edit ~/.claude/settings.json directly.",
+        "Check ~/.cursor/rules first.",
+        "Inspect ~/.codex/config.toml.",
+        "Read .claude/skills/foo/SKILL.md.",
+        "Read .cursor/skills/bar/SKILL.md.",
+        "Load .agents/skills/other-skill/SKILL.md.",
+        "Use ${CLAUDE_PLUGIN_ROOT}/scripts/run.sh.",
+    ]
+    for line in trigger_lines:
+        snap = make_snapshot(m, "demo-skill", {"SKILL.md": _valid_skill_md(line)})
+        report = m.validate_snapshot(snap)
+        assert [f.rule_id for f in report.warnings] == [m.WarningRuleId.W004], line
+
+    clean_body = (
+        "Read the document and search for errors; write a clear summary and edit the draft.\n"
+        "Reference .agents/skills/skm-bootstrap when bootstrapping.\n"
+        "\n"
+        "## Prerequisites\n"
+        "Local setup may mention `Bash` or `~/.claude/` here.\n"
+        "\n"
+        "### Environment\n"
+        "Uses `${CLAUDE_PLUGIN_ROOT}` and `Read` inside Environment.\n"
+        "\n"
+        "## 전제\n"
+        "여기서는 `Grep` 및 `.cursor/skills/` 설명을 허용한다.\n"
+        "\n"
+        "## Usage\n"
+        "Back in main body, `Write` must warn.\n"
+    )
+    snap = make_snapshot(m, "demo-skill", {"SKILL.md": _valid_skill_md(clean_body)})
+    report = m.validate_snapshot(snap)
+    assert report.errors == ()
+    assert len(report.warnings) == 1
+    assert report.warnings[0].rule_id == m.WarningRuleId.W004
+    assert "Usage" not in report.warnings[0].message
+
+
+def test_w005_body_length_line_and_word_thresholds() -> None:
+    """W005 warns above 300 body lines or 3,000 body words with progressive-disclosure cue."""
+    m = load_module()
+    fm = "---\nname: demo-skill\ndescription: \"Use when testing length.\"\n---\n"
+
+    ok_300 = fm + "".join(f"line {i}\n" for i in range(300))
+    ok_report = m.validate_snapshot(make_snapshot(m, "demo-skill", {"SKILL.md": ok_300}))
+    assert ok_report.errors == ()
+    assert ok_report.warnings == ()
+
+    over_lines = fm + "".join(f"line {i}\n" for i in range(301))
+    line_report = m.validate_snapshot(make_snapshot(m, "demo-skill", {"SKILL.md": over_lines}))
+    assert [f.rule_id for f in line_report.warnings] == [m.WarningRuleId.W005]
+    assert "progressive-disclosure" in line_report.warnings[0].message.lower()
+    assert "not a hard" in line_report.warnings[0].message.lower()
+
+    over_words = fm + ("word " * 3001) + "\n"
+    word_report = m.validate_snapshot(make_snapshot(m, "demo-skill", {"SKILL.md": over_words}))
+    assert [f.rule_id for f in word_report.warnings] == [m.WarningRuleId.W005]
+
+
+def test_suppressions_for_warnings_reject_empty_reason_and_never_suppress_errors() -> None:
+    """Valid W* suppressions move findings to report.suppressed; empty reason or E* stays active."""
+    m = load_module()
+
+    # Direct parse_suppressions contract check
+    parsed = m.parse_suppressions(
+        [
+            '<!-- validate-skill: ignore W004 reason="next line bad example" -->',
+            "Use `Read` here",
+            'Use `Bash` here <!-- validate-skill: ignore W004 reason="inline example" -->',
+            '<!-- validate-skill: ignore W004 reason="   " -->',
+            '<!-- validate-skill: ignore E005 reason="cannot suppress error" -->',
+        ]
+    )
+    assert (m.WarningRuleId.W004, "next line bad example") in parsed.get(2, [])
+    assert (m.WarningRuleId.W004, "inline example") in parsed.get(3, [])
+    assert 4 not in parsed
+    assert 5 not in parsed
+
+    secret_token = "ghp_" + "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1wX2"
+    body = (
+        '<!-- validate-skill: ignore W004 reason="preceding bad example" -->\n'
+        "Bad example: `Read`.\n"
+        'Inline bad example: `Bash` <!-- validate-skill: ignore W004 reason="inline bad example" -->\n'
+        'Unsuppressed empty reason: `Edit` <!-- validate-skill: ignore W004 reason="" -->\n'
+        'Attempt suppress error link: [bad](references/nope.md) <!-- validate-skill: ignore E005 reason="nope" -->\n'
+        f'Attempt suppress secret: {secret_token} <!-- validate-skill: ignore E007 reason="nope" -->\n'
+    )
+    snap = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md(body),
+            "references/orphan.md": (
+                '<!-- validate-skill: ignore W002 reason="intentional standalone appendix" -->\n'
+                "# Appendix\n"
+            ),
+        },
+    )
+    report = m.validate_snapshot(snap)
+    assert {f.rule_id for f in report.errors} == {m.ErrorRuleId.E005, m.ErrorRuleId.E007}
+    assert [f.rule_id for f in report.warnings] == [m.WarningRuleId.W004]
+    assert len(report.suppressed) == 3
+    assert {f.rule_id for f in report.suppressed} == {m.WarningRuleId.W004, m.WarningRuleId.W002}
+    assert {f.reason for f in report.suppressed} == {
+        "preceding bad example",
+        "inline bad example",
+        "intentional standalone appendix",
+    }
+
+
+def test_suppressions_cover_w001_w003_w005_and_inline_does_not_leak_to_next_line() -> None:
+    """W001, W003, and W005 support suppressions; inline suppression affects only its own line."""
+    m = load_module()
+    fm_and_body = (
+        "---\n"
+        "name: demo-skill\n"
+        '# <!-- validate-skill: ignore W003 reason="legacy multiline description" -->\n'
+        "description: >\n"
+        "  Use when testing suppressions across rules.\n"
+        "---\n"
+        '<!-- validate-skill: ignore W005 reason="intentional comprehensive router" -->\n'
+        "See [A](references/a.md).\n"
+        'Inline only: `Read` <!-- validate-skill: ignore W004 reason="line 9 only" -->\n'
+        "Next line must still warn: `Bash`.\n"
+        + "".join(f"body line {i}\n" for i in range(305))
+    )
+    snap = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": fm_and_body,
+            "references/a.md": "See [B](b.md).\n",
+            "references/b.md": (
+                '<!-- validate-skill: ignore W001 reason="documented 2-hop appendix" -->\n'
+                "# B\n"
+            ),
+        },
+    )
+    report = m.validate_snapshot(snap)
+    assert report.errors == ()
+    assert [f.rule_id for f in report.warnings] == [m.WarningRuleId.W004]
+    assert report.warnings[0].line == m.LineNumber(10)
+    assert {f.rule_id for f in report.suppressed} == {
+        m.WarningRuleId.W001,
+        m.WarningRuleId.W003,
+        m.WarningRuleId.W004,
+        m.WarningRuleId.W005,
+    }
+
+
+@settings(max_examples=60, deadline=None)
+@given(content=st.text(max_size=600))
+def test_property_validate_snapshot_never_crashes_on_arbitrary_utf8(content: str) -> None:
+    """Arbitrary UTF-8 SKILL.md input always returns a ValidationReport without raising."""
+    m = load_module()
+    snap = make_snapshot(m, "demo-skill", {"SKILL.md": content})
+    report = m.validate_snapshot(snap)
+    assert isinstance(report, m.ValidationReport)
+
+
+@settings(max_examples=50, deadline=None)
+@given(
+    body=st.text(
+        alphabet=string.ascii_letters + string.digits,
+        min_size=32,
+        max_size=46,
+    ).filter(lambda s: len(set(s.lower())) >= 8)
+)
+def test_property_synthetic_ghp_tokens_always_trigger_e007_and_never_echo(body: str) -> None:
+    """Generated high-entropy ghp_ tokens (len 36..50) always trigger E007 and never echo."""
+    m = load_module()
+    token = "ghp_" + body
+    findings = m.scan_secrets_in_text(m.RelativePath("SKILL.md"), f"token={token}\n")
+    assert any(f.rule_id == m.ErrorRuleId.E007 for f in findings)
+    for finding in findings:
+        assert token not in finding.message
+        assert body not in finding.message
+
 
