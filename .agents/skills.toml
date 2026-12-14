@@ -9,5 +9,9 @@ name = "coding"
 remote = "git@github.com:dartworklabs/skills-coding.git"
 
 [[repo]]
+name = "skills"
+remote = "git@github.com:dartworklabs/skills-skills.git"
+
+[[repo]]
 name = "writing"
 remote = "git@github.com:dartworklabs/skills-writing.git"
