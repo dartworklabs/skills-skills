@@ -98,7 +98,12 @@ Recover from a faulty merge to `main` by opening a `git revert` pull request thr
 
 ### Current Reality
 
-The full local repository implementation is in place: `skills/skills-engineering/` (`SKILL.md`, five 1-hop `references/*.md`, `scripts/validate_skill.py`, and bundled `LICENSE`), `tests/` (`test_validate_skill.py`, `test_eval_scenarios.py`, `test_public_hygiene.py`, and pre-frozen `tests/evals/`), `.github/workflows/ci.yml`, `.github/CODEOWNERS`, root `README.md`, root `LICENSE`, `AGENTS.md`, `docs/handbook/*.md`, `docs/adr/0001-blueprint.md`, `docs/superpowers/specs/2026-12-14-skills-engineering-design.md`, `docs/superpowers/plans/2026-12-14-skills-engineering-implementation.md`, and `docs/evals/2026-12-14-dogfood-report.md`.
+The full local repository implementation is in place across four areas:
+
+- **Skill bundle**: `skills/skills-engineering/` (`SKILL.md`, five 1-hop `references/*.md`, `scripts/validate_skill.py`, and bundled `LICENSE`).
+- **Tests and pre-frozen evals**: `tests/test_validate_skill.py`, `tests/test_eval_scenarios.py`, `tests/test_public_hygiene.py`, and `tests/evals/` (`scenarios.json`, `README.md`).
+- **Governance, CI, and public docs**: `.github/workflows/ci.yml`, `.github/CODEOWNERS`, root `README.md`, root `LICENSE`, and `AGENTS.md`.
+- **Architecture and evaluation records**: `docs/handbook/*.md`, `docs/adr/0001-blueprint.md`, `docs/superpowers/specs/2026-12-14-skills-engineering-design.md`, `docs/superpowers/plans/2026-12-14-skills-engineering-implementation.md`, and `docs/evals/2026-12-14-dogfood-report.md`.
 
 ### Remaining Adopted Targets (Stage 5 Release Operations)
 

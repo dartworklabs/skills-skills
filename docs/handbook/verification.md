@@ -62,9 +62,9 @@ Gates 1–3 are implemented in `tests/` and `.github/workflows/ci.yml`; remote m
 
 ## Current Verification Status
 
-All local static gates and initial Tier 3 blind behavioral evaluations are active and recorded in [2026-12-14-dogfood-report.md](../evals/2026-12-14-dogfood-report.md):
+All local static gates and initial Tier 3 blind behavioral evaluations are active and recorded in [2026-12-14-dogfood-report.md](../evals/2026-12-14-dogfood-report.md). Remote GitHub Actions enforcement on `main` remains a Stage 5 adopted target pending remote push and branch protection activation.
 
 - **Gate 1 (`pytest tests/ -v`)**: Active and passing (`43 passed`, 0 failed, 0 skipped), covering validator unit/property/integration/CLI tests, `tests/evals/scenarios.json` schema checks, and `tests/test_public_hygiene.py`.
 - **Gate 2 (`validate_skill.py --fail-on-warn skills/skills-engineering`)**: Active and passing (`errors=0 warnings=0 suppressed=1`, single documented bad-example suppression in `references/prose-standards.md:76`).
 - **Gate 3 (Public hygiene & `verify-skill-repo.py`)**: Public hygiene checks pass via `tests/test_public_hygiene.py`. Local `verify-skill-repo.py .` reports zero errors and zero warnings inside `skills/skills-engineering/`; full-repository exit `0` verification awaits Stage 5 remote `origin` setup and pre-push removal of `docs/handoff-brief.md` (unconfigured `origin` currently triggers student-mode checks on root docs).
-- **Gate 4 (Pre-frozen behavioral evals)**: Tier 3 blind `none` vs `new` evaluation across all 13 pre-frozen scenarios passes (`new` 10/10 PASS vs `none` 2/10 PASS, 10–0 blind wins, 13/13 trigger accuracy, 0/3 false triggers on near-miss probes). Remote GitHub Actions enforcement on `main` remains a Stage 5 adopted target.
+- **Gate 4 (Pre-frozen behavioral evals)**: Tier 3 blind `none` vs `new` evaluation across all 13 pre-frozen scenarios passes (`new` 10/10 PASS vs `none` 2/10 PASS, 10–0 blind wins, 13/13 trigger accuracy, 0/3 false triggers on near-miss probes).
