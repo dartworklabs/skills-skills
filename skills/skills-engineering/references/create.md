@@ -1,6 +1,6 @@
 # Creating and Triaging Agent Skills (`create`)
 
-Use this guide when asked to create a new agent skill, decide whether an instruction belongs in a skill, extend an existing routing skill, or migrate standing project rules (such as `.cursorrules`) into skills.
+Use this guide when asked to create a new agent skill, decide whether an instruction belongs in a skill, extend an existing routing skill, or migrate always-loaded project rules into skills.
 
 Before drafting or editing prose, also read [references/prose-standards.md](prose-standards.md) and [references/eval-guide.md](eval-guide.md) so behavioral scenarios (`none` vs `new`, or `base` vs `new` when extending an existing skill) are pre-frozen before drafting skill prose.
 
@@ -15,9 +15,9 @@ Creating an unnecessary skill adds maintenance overhead and consumes startup met
 | **3. Extension of an existing routing skill** | Shares a trigger domain with an existing skill (for example, adding a new output format or workflow branch to an existing writing or review skill) | Check the Source-of-Truth Location Gate and preserve the target skill's language (Step 2), pre-freeze regression and near-miss scenarios before editing (Step 3), add a direct 1-hop file under that skill's `references/` directory linked from its `SKILL.md` dispatch table instead of creating a sibling micro-skill, and verify via Step 4. |
 | **4. New shared skill** | Recurring judgment standard, workflow, or domain capability reused across projects with a distinct trigger boundary | Proceed to Step 2 and author a new self-contained skill folder. |
 
-### Standing-Rule Migration Check (`.cursorrules` and Always-Loaded Rules)
+### Standing-Rule Migration Check (Always-Loaded Project Rules)
 
-When migrating an existing standing-rule file (such as `.cursorrules` or a long always-loaded prompt file):
+When migrating an existing always-loaded rule file or long standing prompt file:
 
 1. Separate repository-local facts (paths, ports, branch rules, project commands, local templates, approvers) from reusable domain guidance.
 2. Keep repository-local facts in the project's guide (`AGENTS.md`, `CLAUDE.md`, or local config).

@@ -13,6 +13,20 @@ The design of `skills-engineering` is grounded in treating agent skills as natur
 
 `skills/skills-engineering/` is completely self-contained (`SKILL.md`, `references/`, `scripts/validate_skill.py`, and `LICENSE`) and works across any host that implements the [Agent Skills specification](https://agentskills.io).
 
+### Quick Install (`npx skills`)
+
+Because this repository follows the standard `skills/<name>/SKILL.md` layout, you can install `skills-engineering` directly with the [`skills` CLI](https://github.com/vercel-labs/skills):
+
+```bash
+npx skills add dartworklabs/skills-skills
+```
+
+To target the single skill explicitly:
+
+```bash
+npx skills add dartworklabs/skills-skills --skill skills-engineering
+```
+
 ### Standalone Install (Copy or Symlink)
 
 Clone the repository and copy or symlink `skills/skills-engineering/` into your agent's skills directory (for example, `~/.agents/skills/skills-engineering` or a project-local skills folder):
@@ -48,7 +62,7 @@ skills/skills-engineering/
 
 | Mode | When to Use | Primary Reference |
 | --- | --- | --- |
-| `create` | Authoring a new skill, running 4-way triage (one-off / project guide / extend router / new skill), or migrating standing rules (such as `.cursorrules`) | `references/create.md` |
+| `create` | Authoring a new skill, running 4-way triage (one-off / project guide / extend router / new skill), or migrating always-loaded project rules | `references/create.md` |
 | `evolve` | Revising an existing skill from a concrete observed failure (escalates to `audit` only with owner approval) | `references/evolve.md` |
 | `audit` | Auditing or refactoring a legacy skill or library across 6 diagnostic axes and 3 change tiers | `references/audit-refactor.md` |
 | `eval` | Pre-freezing scenarios, running blind `none`/`base`/`new` comparisons, probing near-miss false triggers, and reporting evidence honestly | `references/eval-guide.md` |

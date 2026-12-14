@@ -42,7 +42,7 @@ Every instruction in an agent skill belongs to one of four distinct layers:
 
 `skills-engineering` covers the entire skill lifecycle through four direct entry rows without weakening creation triggers:
 
-- **`create`**: Runs four-way triage (one-off fix, project guide, extend an existing routing skill with a reference file, or new shared skill), handles standing-rule migrations (such as `.cursorrules`), and drafts role-separated skills with pre-frozen `none` vs `new` checks.
+- **`create`**: Runs four-way triage (one-off fix, project guide, extend an existing routing skill with a reference file, or new shared skill), handles standing-rule migrations from always-loaded project rule files, and drafts role-separated skills with pre-frozen `none` vs `new` checks.
 - **`evolve`**: Starts from a concrete observed failure, re-applies triage, diagnoses from higher-level principles first, repairs at the narrowest scope, and escalates to `audit` only with explicit owner approval when roles are too tangled for a narrow fix.
 - **`audit`**: Evaluates legacy skills or skill libraries on a six-axis diagnostic rubric and executes owner-approved refactoring across three change tiers (same-file reorganization, load-path change, policy/scope change).
 - **`eval`**: Applies pre-frozen scenarios, tiered verification gates, blind `none`/`base`/`new` comparisons, near-miss false-trigger probes, and a fallback minimal manual procedure when no automated harness is present.
