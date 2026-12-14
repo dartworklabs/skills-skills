@@ -105,11 +105,6 @@ The full local repository implementation is in place across four areas:
 - **Governance, CI, and public docs**: `.github/workflows/ci.yml`, `.github/CODEOWNERS`, root `README.md`, root `LICENSE`, and `AGENTS.md`.
 - **Architecture and evaluation records**: `docs/handbook/*.md`, `docs/adr/0001-blueprint.md`, `docs/superpowers/specs/2026-12-14-skills-engineering-design.md`, `docs/superpowers/plans/2026-12-14-skills-engineering-implementation.md`, and `docs/evals/2026-12-14-dogfood-report.md`.
 
-### Remaining Adopted Targets (Stage 5 Release Operations)
+### Release Operations Status
 
-Four release operations remain adopted targets until public push and internal catalog onboarding complete:
-
-1. **Pre-push cleanup and full repo contract pass**: Remove the temporary handoff brief (`docs/handoff-brief.md`), configure the public `origin` remote (`dartworklabs/skills-skills`), and re-run `verify-skill-repo.py .` to confirm exit `0` across the entire repository.
-2. **Public GitHub push**: Push the verified repository to public `dartworklabs/skills-skills`.
-3. **Remote `main` branch protection**: Enable branch protection rules on GitHub `main` requiring pull requests, `@Sangwon91` `CODEOWNERS` approval, and passing `test` and `self-validate` CI checks.
-4. **Internal `skm` catalog registration**: Register the logical bundle name `skills` in the separate internal `skm` catalog repository (`skills-skm/catalog.toml` and `bundle-skills.toml`).
+The repository is configured for public release on `dartworklabs/skills-skills` (`main` branch protection requiring pull requests, `@Sangwon91` `CODEOWNERS` review, and passing `test` and `self-validate` CI checks) and internal `skm` catalog onboarding under the logical name `skills`.
