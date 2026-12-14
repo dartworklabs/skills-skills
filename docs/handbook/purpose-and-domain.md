@@ -16,11 +16,12 @@ The Handbook owns the current design rationale, invariants, and verification pro
 
 | Area | Authoritative source | Current state | Handbook role |
 | --- | --- | --- | --- |
-| Skill behavioral contract (principles, routing, mode guides, safety gates) | `skills/skills-engineering/SKILL.md`, `skills/skills-engineering/references/*.md` | Adopted target (not yet implemented) | Documents invariants, rationale, and constraints |
-| Static validator CLI surface and rule implementation | `skills/skills-engineering/scripts/validate_skill.py` | Adopted target (not yet implemented) | Documents CLI contract, rule boundaries, and rationale |
-| Self-evaluation scenarios and automated test suite | `tests/evals/`, `tests/` | Adopted target (not yet implemented) | Documents pre-freeze policy and two-layer review truth |
-| Release security and CI gates | `.github/workflows/`, `.github/CODEOWNERS` | Adopted target (not yet implemented) | Documents pre-merge gates and public-visibility rules |
-| Public documentation and license notice | `README.md`, `LICENSE` | Adopted target (not yet implemented) | Documents information boundary between skill prose and README |
+| Skill behavioral contract (principles, routing, mode guides, safety gates) | `skills/skills-engineering/SKILL.md`, `skills/skills-engineering/references/*.md` | Current reality | Documents invariants, rationale, and constraints |
+| Static validator CLI surface and rule implementation | `skills/skills-engineering/scripts/validate_skill.py` | Current reality | Documents CLI contract, rule boundaries, and rationale |
+| Self-evaluation scenarios and automated test suite | `tests/evals/scenarios.json`, `tests/` | Current reality | Documents pre-freeze policy and two-layer review truth |
+| Recorded dogfooding audit and behavioral evaluation evidence | `docs/evals/2026-12-14-dogfood-report.md` | Current reality | Summarizes active gate status without conflating lint with behavior |
+| Release security and CI gates | `.github/workflows/ci.yml`, `.github/CODEOWNERS` | Current reality (remote branch protection pending Stage 5) | Documents pre-merge gates and public-visibility rules |
+| Public documentation and license notice | `README.md`, `LICENSE`, `skills/skills-engineering/LICENSE` | Current reality | Documents information boundary between skill prose and README |
 | Current design rationale, invariants, and verification gates | `docs/handbook/*.md` | Current reality | Direct owner |
 | Historical decision context and alternative comparisons | `docs/adr/NNNN-*.md` (indexed by `docs/adr/index.md`) | Current reality (`ADR-0001` approved) | Distills active conclusions and constraints without requiring ADR reads |
 
@@ -50,12 +51,13 @@ Every instruction in an agent skill belongs to one of four distinct layers:
 
 Even when code or external specifications are authoritative at runtime, the Handbook records critical thresholds alongside their rationale and source location.
 
-| Parameter | Adopted value | Rationale | Authoritative location |
+| Parameter | Current value | Rationale | Authoritative location |
 | --- | --- | --- | --- |
-| Skill name format and length | `^[a-z0-9]+(-[a-z0-9]+)*$`, max 64 chars | Matches the Agent Skills specification and ensures portable folder/link names | Agent Skills spec / `validate_skill.py` (adopted target) |
-| `description` limit and style | Max 1,024 chars; single-line YAML string recommended | Enforces the Agent Skills ceiling and warns on block scalars (`\|`, `>`) to avoid parser divergence with line-based frontmatter readers | Agent Skills spec / `validate_skill.py` (adopted target) |
-| `SKILL.md` length review signal (`W005`) | Warning above 300 body lines or 3,000 body words (excluding frontmatter) | Acts as a progressive-disclosure review cue rather than a pass/fail quota, avoiding Goodhart's law while catching entry-point bloat | `validate_skill.py` (adopted target) |
-| Validator exit codes | `0` pass, `1` validation error (or warning with `--fail-on-warn`), `2` tool/argument/environment error | Separates skill defects from execution failures for CI and calling scripts | `validate_skill.py` (adopted target) |
+| Skill name format and length | `^[a-z0-9]+(-[a-z0-9]+)*$`, max 64 chars | Matches the Agent Skills specification and ensures portable folder/link names | `skills/skills-engineering/scripts/validate_skill.py` (`SKILL_NAME_RE`, `MAX_NAME_LENGTH`) |
+| `description` limit and style | Max 1,024 chars; single-line YAML string recommended | Enforces the Agent Skills ceiling and warns on block scalars (`\|`, `>`) to avoid parser divergence with line-based frontmatter readers | `skills/skills-engineering/scripts/validate_skill.py` (`MAX_DESCRIPTION_LENGTH`, `W003`) |
+| `SKILL.md` length review signal (`W005`) | Warning above 300 body lines or 3,000 body words (excluding frontmatter) | Acts as a progressive-disclosure review cue rather than a pass/fail quota, avoiding Goodhart's law while catching entry-point bloat | `skills/skills-engineering/scripts/validate_skill.py` (`W005_MAX_LINES`, `W005_MAX_WORDS`) |
+| Bounded text read and secret placeholder filter | 2 MiB max text read (`BINARY_SNIFF_BYTES = 8192`); minimum 8 distinct characters for secret matches | Prevents memory exhaustion on large/binary assets and avoids false positives on dummy placeholder tokens | `skills/skills-engineering/scripts/validate_skill.py` (`TEXT_LIMIT`, `MIN_SECRET_DISTINCT_CHARS`) |
+| Validator exit codes and JSON schema | `0` pass, `1` validation error (or warning with `--fail-on-warn`), `2` tool/argument/environment error; JSON `schema_version: 1` | Separates skill defects from execution failures and keeps machine-readable output backward compatible | `skills/skills-engineering/scripts/validate_skill.py` (`compute_exit_code`, `SCHEMA_VERSION`) |
 
 ## Public and Internal Boundaries
 

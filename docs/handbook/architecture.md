@@ -94,6 +94,17 @@ Although `dartworklabs/skills-skills` is a public `Apache-2.0` repository, once 
 
 Recover from a faulty merge to `main` by opening a `git revert` pull request through normal CI and owner review rather than force-pushing. Subscribed `skm` workstations converge automatically on the next refresh cycle after the revert lands on `main`.
 
-## Current Reality vs Adopted Targets
+## Current Reality vs Remaining Adopted Targets
 
-At the end of Stage 1, `docs/handbook/`, `docs/adr/0001-blueprint.md` (approved), `docs/superpowers/specs/2026-12-14-skills-engineering-design.md` (approved), and `AGENTS.md` are current reality. `skills/skills-engineering/`, `tests/`, `.github/`, `README.md`, and `LICENSE` are approved adopted targets to be implemented under Stage 2-4 and synced into the Handbook upon completion.
+### Current Reality
+
+The full local repository implementation is in place: `skills/skills-engineering/` (`SKILL.md`, five 1-hop `references/*.md`, `scripts/validate_skill.py`, and bundled `LICENSE`), `tests/` (`test_validate_skill.py`, `test_eval_scenarios.py`, `test_public_hygiene.py`, and pre-frozen `tests/evals/`), `.github/workflows/ci.yml`, `.github/CODEOWNERS`, root `README.md`, root `LICENSE`, `AGENTS.md`, `docs/handbook/*.md`, `docs/adr/0001-blueprint.md`, `docs/superpowers/specs/2026-12-14-skills-engineering-design.md`, `docs/superpowers/plans/2026-12-14-skills-engineering-implementation.md`, and `docs/evals/2026-12-14-dogfood-report.md`.
+
+### Remaining Adopted Targets (Stage 5 Release Operations)
+
+Four release operations remain adopted targets until public push and internal catalog onboarding complete:
+
+1. **Pre-push cleanup and full repo contract pass**: Remove the temporary handoff brief (`docs/handoff-brief.md`), configure the public `origin` remote (`dartworklabs/skills-skills`), and re-run `verify-skill-repo.py .` to confirm exit `0` across the entire repository.
+2. **Public GitHub push**: Push the verified repository to public `dartworklabs/skills-skills`.
+3. **Remote `main` branch protection**: Enable branch protection rules on GitHub `main` requiring pull requests, `@Sangwon91` `CODEOWNERS` approval, and passing `test` and `self-validate` CI checks.
+4. **Internal `skm` catalog registration**: Register the logical bundle name `skills` in the separate internal `skm` catalog repository (`skills-skm/catalog.toml` and `bundle-skills.toml`).

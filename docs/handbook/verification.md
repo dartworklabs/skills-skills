@@ -13,7 +13,7 @@ Because this repository ships both executable Python code and natural-language b
 
 ## Gate Catalog
 
-Gates 1-3 become active merge-blocking CI gates as their files are implemented in Stage 2 and Stage 3.
+Gates 1–3 are implemented in `tests/` and `.github/workflows/ci.yml`; remote merge-blocking enforcement on `main` activates once Stage 5 remote push and branch protection are configured.
 
 ### Gate 1: Validator Unit, Property, and Integration Tests
 
@@ -21,7 +21,7 @@ Gates 1-3 become active merge-blocking CI gates as their files are implemented i
 - **Applies when**: Any commit or PR touching `skills/skills-engineering/scripts/validate_skill.py`, `tests/`, or `.github/workflows/`.
 - **Procedure**:
   ```bash
-  uv run --with pytest --with hypothesis --with pyyaml --with markdown-it-py pytest tests/
+  uv run --with pytest --with hypothesis --with pyyaml --with markdown-it-py pytest tests/ -v
   ```
 - **Pass criteria and evidence scope**: At least one collected test, zero failures, zero skips. Proves validator rule correctness, output surface stability, and secret redaction; does not measure skill behavioral quality.
 
@@ -37,10 +37,10 @@ Gates 1-3 become active merge-blocking CI gates as their files are implemented i
 
 ### Gate 3: Public Hygiene and `skm` Repository Contract Check
 
-- **Measures**: License parity (`LICENSE` byte-identical to `skills/skills-engineering/LICENSE`), absence of secrets across tracked files, `skills/` directory naming, single-line frontmatter compatibility, absence of cross-bundle skill mentions, and absence of private names in public view.
-- **Applies when**: All pull requests (public hygiene in GitHub Actions CI) and before internal `skm` registration/releases (full `verify-skill-repo.py` locally).
+- **Measures**: License parity (`LICENSE` byte-identical to `skills/skills-engineering/LICENSE`), `CODEOWNERS` protection, least-privilege pinned CI workflow YAML, absence of secrets across tracked files, `skills/` directory naming, single-line frontmatter compatibility, absence of cross-bundle skill mentions, and absence of private names in public view.
+- **Applies when**: All pull requests (public hygiene via `tests/test_public_hygiene.py` inside the `test` CI job) and before internal `skm` registration/releases (full `verify-skill-repo.py` locally with `origin` configured).
 - **Procedure**:
-  - Public CI runs license-parity and tracked-file hygiene checks without referencing private internal repositories.
+  - Public CI runs `tests/test_public_hygiene.py` inside the `test` job without referencing private internal repositories.
   - Local pre-release check runs:
     ```bash
     python3 "${SKM_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}}/skm/repos/_basics/scripts/verify-skill-repo.py" .
@@ -62,4 +62,9 @@ Gates 1-3 become active merge-blocking CI gates as their files are implemented i
 
 ## Current Verification Status
 
-At the close of Stage 1, no implementation code or test files exist yet, so automated quantitative CI gates are currently `no quantitative gate yet (design stage)`. Stage 2 will implement Gates 1 and 3 and freeze Gate 4 scenarios before Stage 3 prose authoring begins.
+All local static gates and initial Tier 3 blind behavioral evaluations are active and recorded in [2026-12-14-dogfood-report.md](../evals/2026-12-14-dogfood-report.md):
+
+- **Gate 1 (`pytest tests/ -v`)**: Active and passing (`43 passed`, 0 failed, 0 skipped), covering validator unit/property/integration/CLI tests, `tests/evals/scenarios.json` schema checks, and `tests/test_public_hygiene.py`.
+- **Gate 2 (`validate_skill.py --fail-on-warn skills/skills-engineering`)**: Active and passing (`errors=0 warnings=0 suppressed=1`, single documented bad-example suppression in `references/prose-standards.md:76`).
+- **Gate 3 (Public hygiene & `verify-skill-repo.py`)**: Public hygiene checks pass via `tests/test_public_hygiene.py`. Local `verify-skill-repo.py .` reports zero errors and zero warnings inside `skills/skills-engineering/`; full-repository exit `0` verification awaits Stage 5 remote `origin` setup and pre-push removal of `docs/handoff-brief.md` (unconfigured `origin` currently triggers student-mode checks on root docs).
+- **Gate 4 (Pre-frozen behavioral evals)**: Tier 3 blind `none` vs `new` evaluation across all 13 pre-frozen scenarios passes (`new` 10/10 PASS vs `none` 2/10 PASS, 10–0 blind wins, 13/13 trigger accuracy, 0/3 false triggers on near-miss probes). Remote GitHub Actions enforcement on `main` remains a Stage 5 adopted target.

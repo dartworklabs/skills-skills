@@ -2,7 +2,7 @@
 
 Use this guide when asked to create a new agent skill, decide whether an instruction belongs in a skill, extend an existing routing skill, or migrate standing project rules (such as `.cursorrules`) into skills.
 
-Before drafting or editing prose, also read [references/prose-standards.md](prose-standards.md). Before finalizing any behavioral prose, also read [references/eval-guide.md](eval-guide.md) to pre-freeze `none` vs `new` checks.
+Before drafting or editing prose, also read [references/prose-standards.md](prose-standards.md) and [references/eval-guide.md](eval-guide.md) so behavioral scenarios (`none` vs `new`, or `base` vs `new` when extending an existing skill) are pre-frozen before drafting skill prose.
 
 ## Step 1: Run Four-Way Triage
 
@@ -12,7 +12,7 @@ Creating an unnecessary skill adds maintenance overhead and consumes startup met
 | --- | --- | --- |
 | **1. One-off task fix** | Applies only to the current task, file, or response | Resolve the issue in the current task. Create no skill and modify no shared skill files. |
 | **2. Project-specific policy or local context** | Holds only for one repository (local directory paths, database ports, build commands, client templates, repository conventions, named approvers) | Record the guidance in the project's guide (`AGENTS.md`, `CLAUDE.md`, or local configuration). Do not create a shared skill. |
-| **3. Extension of an existing routing skill** | Shares a trigger domain with an existing skill (for example, adding a new output format or workflow branch to an existing writing or review skill) | Check the Source-of-Truth Location Gate first, then add a direct 1-hop file under that skill's `references/` directory and link it from its `SKILL.md` dispatch table instead of creating a sibling micro-skill. |
+| **3. Extension of an existing routing skill** | Shares a trigger domain with an existing skill (for example, adding a new output format or workflow branch to an existing writing or review skill) | Check the Source-of-Truth Location Gate and preserve the target skill's language (Step 2), pre-freeze regression and near-miss scenarios before editing (Step 3), add a direct 1-hop file under that skill's `references/` directory linked from its `SKILL.md` dispatch table instead of creating a sibling micro-skill, and verify via Step 4. |
 | **4. New shared skill** | Recurring judgment standard, workflow, or domain capability reused across projects with a distinct trigger boundary | Proceed to Step 2 and author a new self-contained skill folder. |
 
 ### Standing-Rule Migration Check (`.cursorrules` and Always-Loaded Rules)
@@ -29,7 +29,14 @@ When migrating an existing standing-rule file (such as `.cursorrules` or a long 
 2. **Delegate repository layout**: Follow the project's guide (`AGENTS.md`, `CLAUDE.md`, etc.) or your skill manager's conventions for folder placement, licensing, and catalog registration.
 3. **Preserve requested language**: Author in the language requested for the target skill. When extending an existing non-English skill, preserve its existing language unless translation is explicitly requested.
 
-## Step 3: Draft the Skill Structure
+## Step 3: Pre-Freeze Scenarios and Draft the Skill Structure
+
+### Pre-Freeze Behavioral Scenarios First
+
+Before drafting or editing behavioral prose, lock evaluation scenarios and grading criteria following [references/eval-guide.md](eval-guide.md):
+
+- For a new shared skill (Outcome 4), freeze `none` (no skill) vs `new` (candidate skill) scenarios sized to one scenario per core behavior, plus near-miss probes for trigger boundaries.
+- For an extension of an existing routing skill (Outcome 3), freeze `base` vs `new` scenarios covering the new reference behavior, existing sibling routes, and near-miss probes whenever `description` changes.
 
 ### Frontmatter Contract
 
@@ -57,15 +64,14 @@ Match layer weight to the domain. Do not force all three instruction roles when 
 - Never reference paths outside the skill folder (`../`), rely on external `_shared` directories, hardcode host-specific tool names or paths, or write files inside the skill directory during execution.
 - Apply [references/prose-standards.md](prose-standards.md) to eliminate proxy quotas, sweeping bans, and loopholes.
 
-## Step 4: Pre-Freeze Scenarios and Verify
+## Step 4: Validate and Verify
 
-1. **Pre-freeze behavioral scenarios**: Before refining or tuning behavioral prose, freeze `none` (no skill) vs `new` (candidate skill) scenarios sized to one scenario per core behavior, plus near-miss probes for trigger boundaries. Follow [references/eval-guide.md](eval-guide.md).
-2. **Run structural validation**: Execute the bundled read-only validator from this skill's directory:
+1. **Run structural validation**: Execute the bundled read-only validator from this skill's directory:
 
 ```bash
 uv run scripts/validate_skill.py --fail-on-warn <target_skill_dir>
 ```
 
    Resolve every error (`E001`–`E007`) and active warning (`W001`–`W005`).
-3. **Run behavioral evaluation**: Execute the frozen `none` vs `new` and near-miss checks via the project's harness or the minimal direct procedure in [references/eval-guide.md](eval-guide.md) (or report `NOT RUN` with the concrete blocking reason if execution is impossible).
-4. **Report outcomes separately**: Never present a passing `validate_skill.py` run as behavioral verification.
+2. **Run behavioral evaluation**: Execute the pre-frozen scenarios (`none` vs `new`, or `base` vs `new` for Outcome 3 extensions) and near-miss checks via the project's harness or the minimal direct procedure in [references/eval-guide.md](eval-guide.md) (or report `NOT RUN` with the concrete blocking reason if execution is impossible).
+3. **Report outcomes separately**: Never present a passing `validate_skill.py` run as behavioral verification.
