@@ -66,6 +66,7 @@ MIN_SECRET_DISTINCT_CHARS: int = 8
 
 URI_SCHEME_RE: re.Pattern[str] = re.compile(r"\A[a-zA-Z][a-zA-Z0-9+.-]*:")
 PLACEHOLDER_CHARS: frozenset[str] = frozenset("<>{}$*")
+ANGLE_PLACEHOLDER_TOKEN_RE: re.Pattern[str] = re.compile(r"\A[A-Za-z_][A-Za-z0-9_-]*\Z")
 SUPPRESSION_RE: re.Pattern[str] = re.compile(
     r'<!--\s*validate-skill:\s*ignore\s+(?P<rule>[A-Z]\d{3})\s+reason="(?P<reason>[^"]*)"\s*-->'
 )
@@ -105,11 +106,7 @@ HOST_UNIQUE_AND_PATH_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (".cursor/skills/ host path", re.compile(r"(?<![A-Za-z0-9_.-])\.cursor/skills/")),
     (
         ".agents/skills/<skill> host path",
-        re.compile(
-            r"(?<![A-Za-z0-9_.-])\.agents/skills/"
-            r"(?!skm-bootstrap(?:/|$|[^A-Za-z0-9_-]))"
-            r"[A-Za-z0-9][A-Za-z0-9._-]*"
-        ),
+        re.compile(r"(?<![A-Za-z0-9_.-])\.agents/skills/[A-Za-z0-9][A-Za-z0-9._-]*"),
     ),
     ("${CLAUDE_PLUGIN_ROOT} host variable", re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}")),
 )
@@ -1360,10 +1357,14 @@ def _normalize_relative_target(
 
 
 def _is_angle_bracket_placeholder(raw_line: str, raw_target: str, unquoted: str) -> bool:
-    """Detect CommonMark angle-bracket placeholder links like `[text](<path>)`."""
+    """Detect single-token CommonMark angle-bracket placeholders like `[text](<path>)`.
+
+    Paths containing directory separators or file extensions (for example
+    `<references/missing.md>`) are not placeholders and must be validated by `E005`.
+    """
     candidates = {raw_target, unquoted}
     for cand in candidates:
-        if not cand or " " in cand:
+        if ANGLE_PLACEHOLDER_TOKEN_RE.fullmatch(cand) is None:
             continue
         if f"(<{cand}>)" in raw_line or f": <{cand}>" in raw_line:
             return True
@@ -1383,8 +1384,8 @@ def _validate_links_and_collect_targets(
         `snapshot.text_files`.
     Returns:
         `(errors, resolved_targets)` where `errors` contains `E005` and `E006`
-        findings and `resolved_targets` contains existing normalized file/dir
-        targets (plus `""` for root) reachable via links or inline backticks.
+        findings and `resolved_targets` contains existing normalized file and
+        explicit subdirectory targets reachable via links or inline backticks.
     Effects:
         Pure evaluation against `snapshot.existing_paths` and
         `snapshot.existing_dirs` (exact case-sensitive string membership).
@@ -1458,7 +1459,8 @@ def _validate_links_and_collect_targets(
             ))
         )
         if exists:
-            resolved_targets.add(norm)
+            if norm:
+                resolved_targets.add(norm)
             continue
 
         if _is_angle_bracket_placeholder(raw_line, target, unquoted):
@@ -1491,10 +1493,13 @@ def _validate_links_and_collect_targets(
         path_part = candidate.split("#", 1)[0].split("?", 1)[0].strip()
         if not path_part:
             continue
-        norm, escaped = _normalize_relative_target(src_rel_path, path_part)
-        if escaped or norm is None:
+        segments = [seg for seg in path_part.split("/") if seg]
+        if not segments or all(seg in (".", "..") for seg in segments):
             continue
-        if norm == "" or norm in snapshot.existing_paths or norm in snapshot.existing_dirs:
+        norm, escaped = _normalize_relative_target(src_rel_path, path_part)
+        if escaped or not norm:
+            continue
+        if norm in snapshot.existing_paths or norm in snapshot.existing_dirs:
             resolved_targets.add(norm)
 
     return errors, resolved_targets
@@ -1529,12 +1534,12 @@ def _expand_targets_to_files(
     existing_paths: frozenset[str],
     existing_dirs: frozenset[str],
 ) -> set[str]:
-    """Expand resolved file and directory targets into concrete file paths."""
+    """Expand resolved file and explicit subdirectory targets into concrete file paths."""
     expanded: set[str] = set()
     for target in targets:
-        if target == "":
-            expanded.update(existing_paths)
-        elif target in existing_paths:
+        if not target:
+            continue
+        if target in existing_paths:
             expanded.add(target)
         elif target in existing_dirs:
             prefix = f"{target}/"

@@ -621,6 +621,43 @@ def test_w002_orphan_scoping_directory_links_and_backtick_reachability() -> None
     assert dir_report.warnings == ()
 
 
+def test_w001_w002_dot_only_backticks_do_not_expand_to_all_files() -> None:
+    """Dot-only backticks (`.`, `./`, `..`) never mark orphan references reachable."""
+    m = load_module()
+    skill_dot_snap = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md("Run from `.`, `./`, or `..` and see [A](references/a.md)."),
+            "references/a.md": "Use `.` and `..` when navigating.\n",
+            "references/orphan.md": "# Orphan\n",
+        },
+    )
+    report = m.validate_snapshot(skill_dot_snap)
+    assert report.errors == ()
+    assert [(f.rule_id, f.path.value) for f in report.warnings] == [
+        (m.WarningRuleId.W002, "references/orphan.md")
+    ]
+
+
+def test_e005_angle_bracket_missing_path_errors_while_single_token_placeholder_skips() -> None:
+    """Broken angle-bracket paths like `<references/missing.md>` trigger E005; `<path>` skips."""
+    m = load_module()
+    snap = make_snapshot(
+        m,
+        "demo-skill",
+        {
+            "SKILL.md": _valid_skill_md(
+                "Placeholder [p1](<path>) and broken [doc](<references/missing.md>)."
+            )
+        },
+    )
+    report = m.validate_snapshot(snap)
+    e005_errors = [f for f in report.errors if f.rule_id == m.ErrorRuleId.E005]
+    assert len(e005_errors) == 1
+    assert "references/missing.md" in e005_errors[0].message
+
+
 def test_w004_tool_and_host_path_detection_and_section_exclusions() -> None:
     """W004 catches host tools/paths while ignoring ordinary English and Prerequisites/Environment/전제."""
     m = load_module()
@@ -636,6 +673,7 @@ def test_w004_tool_and_host_path_detection_and_section_exclusions() -> None:
         "Inspect ~/.codex/config.toml.",
         "Read .claude/skills/foo/SKILL.md.",
         "Read .cursor/skills/bar/SKILL.md.",
+        "Load .agents/skills/my-skill/SKILL.md.",
         "Load .agents/skills/other-skill/SKILL.md.",
         "Use ${CLAUDE_PLUGIN_ROOT}/scripts/run.sh.",
     ]
@@ -646,7 +684,7 @@ def test_w004_tool_and_host_path_detection_and_section_exclusions() -> None:
 
     clean_body = (
         "Read the document and search for errors; write a clear summary and edit the draft.\n"
-        "Reference .agents/skills/skm-bootstrap when bootstrapping.\n"
+        "Reference .agents/skills/<skill-name> as a generic placeholder path.\n"
         "\n"
         "## Prerequisites\n"
         "Local setup may mention `Bash` or `~/.claude/` here.\n"
