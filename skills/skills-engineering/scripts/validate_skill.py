@@ -17,22 +17,27 @@ Architecture (Functional Core, Imperative Shell):
    text files.
 3. Pure Core: Side-effect-free validation (`validate_snapshot`) evaluating
    structural rules over a `SkillSnapshot`.
+4. Output Shell: Deterministic text/JSON serialization (`render_text`,
+   `render_json`), exit-code policy (`compute_exit_code`), and CLI entrypoint
+   (`main`).
 
 Preconditions:
     Requires Python >= 3.10, PyYAML >= 6.0, and markdown-it-py >= 3.0 (declared
     via PEP 723 metadata).
 Effects:
-    Importing this module performs no filesystem writes. If required runtime
-    dependencies are absent, prints installation guidance to stderr and exits
-    with code 2.
+    Importing this module performs no filesystem writes. Running `main()`
+    reads `<skill_dir>` strictly read-only, writes formatted reports to stdout,
+    and writes argument, path, missing-dependency, or I/O errors to stderr.
 """
 
 from __future__ import annotations
 
+import argparse
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum
 from html.parser import HTMLParser
+import json
 import os
 from pathlib import Path
 import re
@@ -41,19 +46,17 @@ import sys
 from typing import Any
 from urllib.parse import unquote
 
+_MISSING_DEPENDENCY: str | None = None
 try:
     from markdown_it import MarkdownIt
     import yaml
 except ImportError as exc:
-    print(
-        f"Missing required dependency ({exc.name}). "
-        "Run with `uv run scripts/validate_skill.py <skill_dir>` or install "
-        "`pip install 'pyyaml>=6.0' 'markdown-it-py>=3.0'`.",
-        file=sys.stderr,
-    )
-    raise SystemExit(2) from exc
+    MarkdownIt = None  # type: ignore[assignment,misc]
+    yaml = None  # type: ignore[assignment]
+    _MISSING_DEPENDENCY = exc.name or str(exc)
 
 
+SCHEMA_VERSION: int = 1
 TEXT_LIMIT: int = 2 * 1024 * 1024
 BINARY_SNIFF_BYTES: int = 8192
 MAX_NAME_LENGTH: int = 64
@@ -1085,7 +1088,7 @@ WARNING_RULE_BY_VALUE: dict[str, WarningRuleId] = {
     rule.value: rule for rule in WarningRuleId
 }
 
-_MD_PARSER: MarkdownIt = MarkdownIt("commonmark").enable("table")
+_MD_PARSER: Any = MarkdownIt("commonmark").enable("table") if MarkdownIt is not None else None
 
 
 class _HtmlLinkExtractor(HTMLParser):
@@ -1864,6 +1867,8 @@ def validate_snapshot(snapshot: SkillSnapshot) -> ValidationReport:
     """
     if not isinstance(snapshot, SkillSnapshot):
         raise TypeError(f"snapshot must be SkillSnapshot, got {type(snapshot).__name__}")
+    if _MISSING_DEPENDENCY is not None:
+        raise RuntimeError(f"Missing required dependency: {_MISSING_DEPENDENCY}")
 
     errors: list[ErrorFinding] = []
     raw_warnings: list[WarningFinding] = []
@@ -1925,3 +1930,207 @@ def validate_snapshot(snapshot: SkillSnapshot) -> ValidationReport:
         warnings=tuple(active_warnings),
         suppressed=tuple(suppressed_findings),
     )
+
+
+# =============================================================================
+# Output Shell & CLI
+# =============================================================================
+
+
+def _format_location(path: RelativePath, line: LineNumber | None) -> str:
+    """Format a finding location as `path:line` or `path` when `line` is `None`."""
+    if line is None:
+        return path.value
+    return f"{path.value}:{line.value}"
+
+
+def render_text(report: ValidationReport, skill_dir: str) -> str:
+    """Render a `ValidationReport` in deterministic human-readable text format.
+
+    Preconditions:
+        `report` must be a `ValidationReport` and `skill_dir` a `str`.
+    Returns:
+        Multi-line string containing `ERROR [E...] ...` lines, `WARN [W...] ...`
+        lines, and a final summary line `errors=X warnings=Y suppressed=Z`.
+    Effects:
+        Pure formatting with no I/O side effects.
+    Failures:
+        Raises `TypeError` on invalid argument types.
+    """
+    if not isinstance(report, ValidationReport):
+        raise TypeError(f"report must be ValidationReport, got {type(report).__name__}")
+    if not isinstance(skill_dir, str):
+        raise TypeError(f"skill_dir must be str, got {type(skill_dir).__name__}")
+
+    lines: list[str] = []
+    for err in report.errors:
+        loc = _format_location(err.path, err.line)
+        lines.append(f"ERROR [{err.rule_id.value}] {loc}: {err.message}")
+    for warn in report.warnings:
+        loc = _format_location(warn.path, warn.line)
+        lines.append(f"WARN [{warn.rule_id.value}] {loc}: {warn.message}")
+    lines.append(
+        f"errors={len(report.errors)} "
+        f"warnings={len(report.warnings)} "
+        f"suppressed={len(report.suppressed)}"
+    )
+    return "\n".join(lines)
+
+
+def render_json(report: ValidationReport, skill_dir: str) -> str:
+    """Render a `ValidationReport` as a schema-versioned JSON string (`schema_version: 1`).
+
+    Preconditions:
+        `report` must be a `ValidationReport` and `skill_dir` a `str`.
+    Returns:
+        Pretty-printed JSON string with keys `schema_version`, `skill_dir`,
+        `errors`, `warnings`, and `suppressed`.
+    Effects:
+        Pure serialization with no I/O side effects.
+    Failures:
+        Raises `TypeError` on invalid argument types.
+    """
+    if not isinstance(report, ValidationReport):
+        raise TypeError(f"report must be ValidationReport, got {type(report).__name__}")
+    if not isinstance(skill_dir, str):
+        raise TypeError(f"skill_dir must be str, got {type(skill_dir).__name__}")
+
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "skill_dir": skill_dir,
+        "errors": [
+            {
+                "rule_id": err.rule_id.value,
+                "path": err.path.value,
+                "line": err.line.value if err.line is not None else None,
+                "message": err.message,
+            }
+            for err in report.errors
+        ],
+        "warnings": [
+            {
+                "rule_id": warn.rule_id.value,
+                "path": warn.path.value,
+                "line": warn.line.value if warn.line is not None else None,
+                "message": warn.message,
+            }
+            for warn in report.warnings
+        ],
+        "suppressed": [
+            {
+                "rule_id": sup.rule_id.value,
+                "path": sup.path.value,
+                "line": sup.line.value,
+                "reason": sup.reason,
+            }
+            for sup in report.suppressed
+        ],
+    }
+    return json.dumps(payload, indent=2, ensure_ascii=False)
+
+
+def compute_exit_code(report: ValidationReport, fail_on_warn: bool) -> int:
+    """Compute CLI exit code (`0` or `1`) from a `ValidationReport` and warning policy.
+
+    Preconditions:
+        `report` must be a `ValidationReport` and `fail_on_warn` a `bool`.
+    Returns:
+        `1` when `report.errors` is non-empty or when `fail_on_warn` is `True`
+        and `report.warnings` is non-empty; otherwise `0`.
+    Effects:
+        Pure computation with no side effects.
+    Failures:
+        Raises `TypeError` on invalid argument types.
+    """
+    if not isinstance(report, ValidationReport):
+        raise TypeError(f"report must be ValidationReport, got {type(report).__name__}")
+    if not isinstance(fail_on_warn, bool):
+        raise TypeError(f"fail_on_warn must be bool, got {type(fail_on_warn).__name__}")
+
+    if report.errors:
+        return 1
+    if fail_on_warn and report.warnings:
+        return 1
+    return 0
+
+
+def _build_arg_parser() -> argparse.ArgumentParser:
+    """Construct the argument parser for the `validate_skill.py` CLI surface."""
+    parser = argparse.ArgumentParser(
+        prog="validate_skill.py",
+        description="Static structural validator for standalone Agent Skills directories.",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="Output format written to stdout (default: text).",
+    )
+    parser.add_argument(
+        "--fail-on-warn",
+        action="store_true",
+        default=False,
+        help="Exit with code 1 when one or more active warnings are reported.",
+    )
+    parser.add_argument(
+        "skill_dir",
+        help="Path to the skill directory to validate.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the `validate_skill.py` CLI and return process exit code (`0`, `1`, or `2`).
+
+    Preconditions:
+        `argv` is either `None` (reads `sys.argv[1:]`) or a list of CLI argument
+        strings.
+    Returns:
+        `0` on pass, `1` on structural error (or warning with `--fail-on-warn`),
+        `2` on missing dependencies, invalid CLI arguments, missing/non-directory
+        `<skill_dir>`, or unrecoverable I/O error.
+    Effects:
+        Reads `<skill_dir>` strictly read-only. Writes validation output only to
+        `sys.stdout` and tool/argument/path errors only to `sys.stderr`.
+    Failures:
+        Never raises `OSError` or `SystemExit`; converts operational errors into
+        stderr diagnostics with exit code `2`.
+    """
+    if _MISSING_DEPENDENCY is not None:
+        print(
+            f"Missing required dependency ({_MISSING_DEPENDENCY}). "
+            "Run with `uv run scripts/validate_skill.py <skill_dir>` or install "
+            "`pip install 'pyyaml>=6.0' 'markdown-it-py>=3.0'`.",
+            file=sys.stderr,
+        )
+        return 2
+
+    parser = _build_arg_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else 2
+
+    raw_skill_dir: str = args.skill_dir
+    if not raw_skill_dir or not raw_skill_dir.strip():
+        print("ERROR: <skill_dir> must be a non-empty directory path.", file=sys.stderr)
+        return 2
+
+    try:
+        snapshot = load_skill_snapshot(Path(raw_skill_dir))
+    except OSError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    report = validate_snapshot(snapshot)
+    output = (
+        render_json(report, raw_skill_dir)
+        if args.format == "json"
+        else render_text(report, raw_skill_dir)
+    )
+    print(output)
+    return compute_exit_code(report, fail_on_warn=args.fail_on_warn)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
 from pathlib import Path
 import string
+import subprocess
 import sys
 
 from hypothesis import given, settings, strategies as st
@@ -845,5 +848,379 @@ def test_property_synthetic_ghp_tokens_always_trigger_e007_and_never_echo(body: 
     for finding in findings:
         assert token not in finding.message
         assert body not in finding.message
+
+
+def _snapshot_tree_state(root: Path) -> list[tuple[str, int]]:
+    """Capture sorted (relative POSIX path, mtime_ns) entries under `root`."""
+    entries: list[tuple[str, int]] = []
+    for path in sorted(root.rglob("*")):
+        st = path.lstat()
+        entries.append((path.relative_to(root).as_posix(), st.st_mtime_ns))
+    return entries
+
+
+def _run_cli_python(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run validate_skill.py directly via the current Python interpreter."""
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return subprocess.run(
+        [sys.executable, str(SCRIPT_PATH), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+
+
+def test_cli_output_shell_helpers_render_text_json_and_exit_codes() -> None:
+    """render_text, render_json, and compute_exit_code enforce the output/exit contract."""
+    m = load_module()
+    err_with_line = m.ErrorFinding(
+        rule_id=m.ErrorRuleId.E003,
+        path=m.RelativePath("SKILL.md"),
+        line=m.LineNumber(2),
+        message="Name mismatch.",
+    )
+    err_no_line = m.ErrorFinding(
+        rule_id=m.ErrorRuleId.E001,
+        path=m.RelativePath("SKILL.md"),
+        line=None,
+        message="Missing file.",
+    )
+    warn_no_line = m.WarningFinding(
+        rule_id=m.WarningRuleId.W001,
+        path=m.RelativePath("references/deep.md"),
+        line=None,
+        message="2-hop reference.",
+    )
+    sup = m.SuppressedFinding(
+        rule_id=m.WarningRuleId.W004,
+        path=m.RelativePath("SKILL.md"),
+        line=m.LineNumber(9),
+        reason="Documented anti-pattern",
+    )
+
+    clean = m.ValidationReport(errors=(), warnings=(), suppressed=())
+    assert m.compute_exit_code(clean, fail_on_warn=False) == 0
+    assert m.compute_exit_code(clean, fail_on_warn=True) == 0
+
+    suppressed_only = m.ValidationReport(errors=(), warnings=(), suppressed=(sup,))
+    assert m.compute_exit_code(suppressed_only, fail_on_warn=True) == 0
+
+    warn_only = m.ValidationReport(errors=(), warnings=(warn_no_line,), suppressed=())
+    assert m.compute_exit_code(warn_only, fail_on_warn=False) == 0
+    assert m.compute_exit_code(warn_only, fail_on_warn=True) == 1
+
+    mixed = m.ValidationReport(
+        errors=(err_with_line, err_no_line),
+        warnings=(warn_no_line,),
+        suppressed=(sup,),
+    )
+    assert m.compute_exit_code(mixed, fail_on_warn=False) == 1
+    assert m.compute_exit_code(mixed, fail_on_warn=True) == 1
+
+    rendered_text = m.render_text(mixed, "skills/demo-skill")
+    assert rendered_text.splitlines() == [
+        "ERROR [E003] SKILL.md:2: Name mismatch.",
+        "ERROR [E001] SKILL.md: Missing file.",
+        "WARN [W001] references/deep.md: 2-hop reference.",
+        "errors=2 warnings=1 suppressed=1",
+    ]
+
+    rendered_json = m.render_json(mixed, "skills/demo-skill")
+    payload = json.loads(rendered_json)
+    assert set(payload.keys()) == {
+        "schema_version",
+        "skill_dir",
+        "errors",
+        "warnings",
+        "suppressed",
+    }
+    assert payload["schema_version"] == 1
+    assert payload["skill_dir"] == "skills/demo-skill"
+    assert payload["errors"] == [
+        {"rule_id": "E003", "path": "SKILL.md", "line": 2, "message": "Name mismatch."},
+        {"rule_id": "E001", "path": "SKILL.md", "line": None, "message": "Missing file."},
+    ]
+    assert payload["warnings"] == [
+        {
+            "rule_id": "W001",
+            "path": "references/deep.md",
+            "line": None,
+            "message": "2-hop reference.",
+        }
+    ]
+    assert payload["suppressed"] == [
+        {
+            "rule_id": "W004",
+            "path": "SKILL.md",
+            "line": 9,
+            "reason": "Documented anti-pattern",
+        }
+    ]
+
+
+def test_cli_valid_skill_dir_exits_zero_with_text_summary_and_empty_stderr(
+    tmp_path: Path,
+) -> None:
+    """Valid skill dir exits 0 with errors=0 warnings=0 suppressed=0 on stdout and empty stderr."""
+    skill_dir = tmp_path / "demo-skill"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(_valid_skill_md("# Demo\n\nAll good."), encoding="utf-8")
+
+    proc = _run_cli_python(str(skill_dir))
+    assert proc.returncode == 0
+    assert proc.stdout.strip() == "errors=0 warnings=0 suppressed=0"
+    assert proc.stderr == ""
+
+
+def test_cli_warning_exit_code_respects_fail_on_warn(tmp_path: Path) -> None:
+    """W003 exits 0 by default and exits 1 with --fail-on-warn; suppressed warnings exit 0."""
+    skill_dir = tmp_path / "demo-skill"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\n"
+        "name: demo-skill\n"
+        "description: >\n"
+        "  Block scalar triggers W003.\n"
+        "---\n\n# Demo\n",
+        encoding="utf-8",
+    )
+
+    default_proc = _run_cli_python(str(skill_dir))
+    assert default_proc.returncode == 0
+    assert "WARN [W003] SKILL.md:3:" in default_proc.stdout
+    assert default_proc.stdout.splitlines()[-1] == "errors=0 warnings=1 suppressed=0"
+    assert default_proc.stderr == ""
+
+    strict_proc = _run_cli_python("--fail-on-warn", str(skill_dir))
+    assert strict_proc.returncode == 1
+    assert "WARN [W003] SKILL.md:3:" in strict_proc.stdout
+    assert strict_proc.stderr == ""
+
+    # Suppressed warning exits 0 even under --fail-on-warn and appears in JSON suppressed array.
+    (skill_dir / "SKILL.md").write_text(
+        "---\n"
+        "name: demo-skill\n"
+        '# <!-- validate-skill: ignore W003 reason="legacy multiline example" -->\n'
+        "description: >\n"
+        "  Block scalar suppressed.\n"
+        "---\n\n# Demo\n",
+        encoding="utf-8",
+    )
+    sup_proc = _run_cli_python("--format", "json", "--fail-on-warn", str(skill_dir))
+    assert sup_proc.returncode == 0
+    assert sup_proc.stderr == ""
+    sup_data = json.loads(sup_proc.stdout)
+    assert sup_data["errors"] == []
+    assert sup_data["warnings"] == []
+    assert sup_data["suppressed"] == [
+        {
+            "rule_id": "W003",
+            "path": "SKILL.md",
+            "line": 4,
+            "reason": "legacy multiline example",
+        }
+    ]
+
+
+def test_cli_error_exit_one_and_json_schema_contract(tmp_path: Path) -> None:
+    """E003 exits 1 and --format json emits schema_version=1 with empty stderr."""
+    skill_dir = tmp_path / "demo-skill"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\n"
+        "name: wrong-name\n"
+        'description: "Use when checking E003 JSON output."\n'
+        "---\n\n# Demo\n",
+        encoding="utf-8",
+    )
+
+    text_proc = _run_cli_python(str(skill_dir))
+    assert text_proc.returncode == 1
+    assert "ERROR [E003] SKILL.md:2:" in text_proc.stdout
+    assert text_proc.stdout.splitlines()[-1] == "errors=1 warnings=0 suppressed=0"
+    assert text_proc.stderr == ""
+
+    json_proc = _run_cli_python("--format", "json", str(skill_dir))
+    assert json_proc.returncode == 1
+    assert json_proc.stderr == ""
+    payload = json.loads(json_proc.stdout)
+    assert set(payload.keys()) == {
+        "schema_version",
+        "skill_dir",
+        "errors",
+        "warnings",
+        "suppressed",
+    }
+    assert payload["schema_version"] == 1
+    assert payload["skill_dir"] == str(skill_dir)
+    assert len(payload["errors"]) == 1
+    assert set(payload["errors"][0].keys()) == {"rule_id", "path", "line", "message"}
+    assert payload["errors"][0]["rule_id"] == "E003"
+    assert payload["errors"][0]["path"] == "SKILL.md"
+    assert payload["errors"][0]["line"] == 2
+    assert payload["warnings"] == []
+    assert payload["suppressed"] == []
+
+
+def test_cli_secret_non_echoing_in_text_and_json(tmp_path: Path) -> None:
+    """Synthetic secret triggers exit 1 and never appears in text or JSON stdout/stderr."""
+    secret_body = "aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1wX2"
+    synthetic_secret = "ghp_" + secret_body
+    skill_dir = tmp_path / "demo-skill"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        _valid_skill_md(f"token = {synthetic_secret}"),
+        encoding="utf-8",
+    )
+
+    for fmt in ("text", "json"):
+        proc = _run_cli_python("--format", fmt, str(skill_dir))
+        assert proc.returncode == 1
+        assert proc.stderr == ""
+        assert synthetic_secret not in proc.stdout
+        assert secret_body not in proc.stdout
+        assert synthetic_secret not in proc.stderr
+        assert secret_body not in proc.stderr
+        if fmt == "json":
+            data = json.loads(proc.stdout)
+            assert [e["rule_id"] for e in data["errors"]] == ["E007"]
+        else:
+            assert "ERROR [E007] SKILL.md:" in proc.stdout
+
+
+def test_cli_missing_or_non_directory_and_invalid_args_exit_two_stderr_only(
+    tmp_path: Path,
+) -> None:
+    """Missing path, non-directory path, or invalid CLI args exit 2 with stderr only."""
+    missing = tmp_path / "no-such-skill"
+    proc_missing = _run_cli_python(str(missing))
+    assert proc_missing.returncode == 2
+    assert proc_missing.stdout == ""
+    assert proc_missing.stderr.strip() != ""
+
+    regular_file = tmp_path / "not-a-dir.md"
+    regular_file.write_text("# file\n", encoding="utf-8")
+    proc_file = _run_cli_python(str(regular_file))
+    assert proc_file.returncode == 2
+    assert proc_file.stdout == ""
+    assert proc_file.stderr.strip() != ""
+
+    proc_no_args = _run_cli_python()
+    assert proc_no_args.returncode == 2
+    assert proc_no_args.stdout == ""
+    assert proc_no_args.stderr.strip() != ""
+
+    proc_bad_format = _run_cli_python("--format", "yaml", str(tmp_path))
+    assert proc_bad_format.returncode == 2
+    assert proc_bad_format.stdout == ""
+    assert proc_bad_format.stderr.strip() != ""
+
+    proc_empty_path = _run_cli_python("")
+    assert proc_empty_path.returncode == 2
+    assert proc_empty_path.stdout == ""
+    assert proc_empty_path.stderr.strip() != ""
+
+
+def test_cli_missing_dependency_guard_exits_two_with_guidance(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Missing runtime dependency exits 2 with uv/pip guidance on stderr and empty stdout."""
+    m = load_module()
+    skill_dir = tmp_path / "demo-skill"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(_valid_skill_md("# Demo"), encoding="utf-8")
+
+    # Verify in-process main() guard
+    monkeypatch.setattr(m, "_MISSING_DEPENDENCY", "yaml")
+    code = m.main([str(skill_dir)])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+    assert "uv run" in captured.err
+    assert "pip install" in captured.err
+    assert "yaml" in captured.err
+
+    # Verify real subprocess ImportError path without site-packages (-S -E)
+    sub_proc = subprocess.run(
+        [sys.executable, "-S", "-E", str(SCRIPT_PATH), str(skill_dir)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert sub_proc.returncode == 2
+    assert sub_proc.stdout == ""
+    assert "uv run" in sub_proc.stderr
+    assert "pip install" in sub_proc.stderr
+
+
+def test_cli_unrecoverable_oserror_exits_two_stderr_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Unrecoverable OSError during snapshot loading exits 2 with stderr only."""
+    m = load_module()
+    skill_dir = tmp_path / "demo-skill"
+    skill_dir.mkdir()
+
+    def _boom(_path: Path):
+        raise OSError("simulated I/O failure")
+
+    monkeypatch.setattr(m, "load_skill_snapshot", _boom)
+    code = m.main([str(skill_dir)])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+    assert "simulated I/O failure" in captured.err
+
+
+def test_cli_readonly_invariant_via_uv_run(tmp_path: Path) -> None:
+    """Real `uv run` CLI invocation leaves both <skill_dir> and scripts/ completely unmodified."""
+    assert os.access(SCRIPT_PATH, os.X_OK), "validate_skill.py must be executable (chmod +x)"
+
+    skill_dir = tmp_path / "demo-skill"
+    refs_dir = skill_dir / "references"
+    refs_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        _valid_skill_md("Read [Guide](references/guide.md)."),
+        encoding="utf-8",
+    )
+    (refs_dir / "guide.md").write_text("# Guide\n\nFollow the steps.\n", encoding="utf-8")
+
+    scripts_dir = SCRIPT_PATH.parent
+    skill_before = _snapshot_tree_state(skill_dir)
+    scripts_before = _snapshot_tree_state(scripts_dir)
+
+    text_proc = subprocess.run(
+        ["uv", "run", str(SCRIPT_PATH), str(skill_dir)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert text_proc.returncode == 0, text_proc.stderr
+    assert text_proc.stdout.strip() == "errors=0 warnings=0 suppressed=0"
+
+    json_proc = subprocess.run(
+        ["uv", "run", str(SCRIPT_PATH), "--format", "json", "--fail-on-warn", str(skill_dir)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert json_proc.returncode == 0, json_proc.stderr
+    parsed = json.loads(json_proc.stdout)
+    assert parsed["schema_version"] == 1
+    assert parsed["errors"] == []
+    assert parsed["warnings"] == []
+    assert parsed["suppressed"] == []
+
+    skill_after = _snapshot_tree_state(skill_dir)
+    scripts_after = _snapshot_tree_state(scripts_dir)
+    assert skill_after == skill_before
+    assert scripts_after == scripts_before
+
 
 
