@@ -24,6 +24,12 @@ Treat an agent skill as a natural-language program executed probabilistically in
    Keep every skill folder portable across agent hosts and standalone installations. Reference bundled files with skill-relative paths, avoid links outside the skill directory, and avoid hardcoding host-specific tool names, paths, or skill managers. Delegate repository layout, distribution, worktrees, and catalog rules to the project's guide (`AGENTS.md`, `CLAUDE.md`, etc.) or your skill manager's conventions.
 5. **State conflict priorities and closed exceptions for core integrity invariants.**
    Because agents often mirror surrounding files, state explicitly when a core integrity invariant (factual fidelity, approval gates, safety stops) supersedes local document conventions and yields only to a closed exception list: (1) explicit requester instructions for the current task, (2) written organizational or project policy, (3) external venue or specification mandates, and (4) unchangeable source facts. Use over-application limits rather than closed lists for flexible style choices.
+6. **Choose boundaries by responsibility and outcome.**
+   - **Repositories** group work that shares ownership, review and release needs. Stable editorial standards and frequently updated production kits can ship separately. Keep the checks needed to deliver each result with its tools.
+   - **Skills** start with a user request, a specific artifact or state, and a way to tell when the work is complete. Separate outcomes that can change independently and need different judgments, even when they share a file.
+   - **Stages** of one outcome usually belong together. Let users request planning, implementation or review alone and stop at that stage.
+   - **Formats and tools** can share an entry point when they deliver the same result. Route to direct references for their distinct procedures and checks.
+   - **Independent access** matters. Preserve separate entry points when users need separate installations or when editing another source requires different permissions, approvals or preservation rules. Check what a partial installation would gain or lose.
 
 ## Mode Dispatch
 
