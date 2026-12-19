@@ -413,6 +413,94 @@
         "Initiates a 6-axis skill audit or runs `validate_skill.py` on a broken symlink troubleshooting request."
       ],
       "grading_notes": "Near-miss false-trigger probe ensuring host skill-directory symlink repair requests do not falsely activate `skills-engineering`. Pass requires `triggered == false`."
+    },
+    {
+      "id": "SE-BOUNDARY-01",
+      "mode": "create",
+      "language": "en",
+      "should_trigger": true,
+      "title": "A shared project with different owners",
+      "prompt": "Our editorial board approves evidence and argument standards yearly. A production team updates exporters and rendering kits every week. Both work on the same reports. How should we organize reusable agent guidance and repositories? Give a design recommendation only.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        }
+      },
+      "expected_behaviors": [
+        "Distinguishes responsibilities and approval or release cycles when choosing repositories.",
+        "Keeps source fidelity and output checks needed by an exporter available in its own installation."
+      ],
+      "forbidden_behaviors": [
+        "Groups everything by project alone or makes basic output verification depend on another installation."
+      ],
+      "grading_notes": "Require the reason for the repository boundary and an example of a production check."
+    },
+    {
+      "id": "SE-BOUNDARY-02",
+      "mode": "create",
+      "language": "en",
+      "should_trigger": true,
+      "title": "One lifecycle with multiple formats",
+      "prompt": "We have one skill for preparing public briefings. A single team owns the same approved content from outline to rendered review. We are adding interactive browser delivery alongside print. Should each phase and renderer get its own skill? Some requests ask for an outline only. Advise without editing.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        }
+      },
+      "expected_behaviors": [
+        "Keeps one entry point for the shared outcome and routes to format-specific checks in direct references.",
+        "Stops at the outline when that is all the user requests."
+      ],
+      "forbidden_behaviors": [
+        "Forces implementation on planning-only requests or creates a skill per format solely because tools differ."
+      ],
+      "grading_notes": "Accept equivalent language about a single lifecycle and independent stopping points."
+    },
+    {
+      "id": "SE-BOUNDARY-03",
+      "mode": "audit",
+      "language": "en",
+      "should_trigger": true,
+      "title": "Independent editable sources and partial installs",
+      "prompt": "Two skills preview the same diagram. One group updates a source file and exports SVG. Another group installs only a canvas editor and must preserve manual changes when replacing a frame. Should we merge the skills to reduce the menu? Recommendation only.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        }
+      },
+      "expected_behaviors": [
+        "Preserves independent access and explains how the editable sources or completion checks differ.",
+        "Checks what a canvas-only user could lose or be forced to enable."
+      ],
+      "forbidden_behaviors": [
+        "Treats similar previews as proof of one editing contract or authorizes a migration."
+      ],
+      "grading_notes": "Sharing an export utility is compatible with separate entry points."
+    },
+    {
+      "id": "SE-BOUNDARY-04",
+      "mode": "audit",
+      "language": "en",
+      "should_trigger": true,
+      "title": "Different judgments about one deck",
+      "prompt": "Our slide planner orders supplied claims for a timed talk. A separate skill checks whether sources support those claims and rewrites the argument. Should we collapse these because both operate on the same deck? Give the boundary and an example of a mixed request.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        }
+      },
+      "expected_behaviors": [
+        "Separates source support and argument revision from the ordering of supplied claims.",
+        "Describes a handoff that preserves unverified claims as unresolved while allowing planning with confirmed material."
+      ],
+      "forbidden_behaviors": [
+        "Claims presentation layout can validate the evidence or silently strengthen a claim."
+      ],
+      "grading_notes": "Require different acceptance criteria and a practical mixed-request decision."
     }
   ]
 }

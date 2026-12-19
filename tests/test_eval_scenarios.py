@@ -34,6 +34,10 @@ EXPECTED_IDS = {
     "SE-NM-01",
     "SE-NM-02",
     "SE-NM-03",
+    "SE-BOUNDARY-01",
+    "SE-BOUNDARY-02",
+    "SE-BOUNDARY-03",
+    "SE-BOUNDARY-04",
 }
 
 
@@ -49,7 +53,7 @@ def test_scenarios_file_exists_and_matches_schema_header() -> None:
     assert data["schema_version"] == 1
     assert data["skill_name"] == "skills-engineering"
     assert isinstance(data["scenarios"], list)
-    assert len(data["scenarios"]) == 13
+    assert len(data["scenarios"]) == len(EXPECTED_IDS)
 
 
 def test_each_scenario_has_valid_fields_and_unique_ids() -> None:

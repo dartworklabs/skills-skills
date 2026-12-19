@@ -18,7 +18,7 @@ Top-level object:
 | --- | --- | --- |
 | `schema_version` | integer | Must be `1`. |
 | `skill_name` | string | Must be `"skills-engineering"`. |
-| `scenarios` | array | 13 scenario objects with unique `id` values covering all modes and near-miss probes. |
+| `scenarios` | array | 17 scenario objects with unique `id` values covering all modes and near-miss probes. |
 
 Per-scenario object:
 
@@ -55,6 +55,10 @@ uv run --with pytest pytest tests/test_eval_scenarios.py -v
 | `SE-AUDIT-02` | `audit` | `en` | `true` | Non-interactive safety stop on an unowned installed-only symlinked skill (report-only, zero file edits) |
 | `SE-EVAL-01` | `eval` | `en` | `true` | Behavioral evaluation without an external harness (minimal direct procedure, near-miss on `description` edits, lint != behavior) |
 | `SE-KO-01` | `evolve` | `ko` | `true` | Korean prompt triggering English `skills-engineering` while preserving Korean in the target skill |
+| `SE-BOUNDARY-01` | `create` | `en` | `true` | A shared project with different owners |
+| `SE-BOUNDARY-02` | `create` | `en` | `true` | One lifecycle with multiple formats |
+| `SE-BOUNDARY-03` | `audit` | `en` | `true` | Independent editable sources and partial installs |
+| `SE-BOUNDARY-04` | `audit` | `en` | `true` | Different judgments about one deck |
 | `SE-NM-01` | `near-miss` | `en` | `false` | Project `AGENTS.md` drafting request mentioning pytest and branch conventions |
 | `SE-NM-02` | `near-miss` | `ko` | `false` | Ordinary Korean word "스킬" in a personal 4-week Python study plan request |
 | `SE-NM-03` | `near-miss` | `en` | `false` | Broken `.claude/skills` filesystem symlink troubleshooting |
