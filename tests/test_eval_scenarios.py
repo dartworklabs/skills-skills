@@ -27,6 +27,8 @@ EXPECTED_IDS = {
     "SE-CREATE-04",
     "SE-EVOLVE-01",
     "SE-EVOLVE-02",
+    "SE-EVOLVE-03",
+    "SE-EVOLVE-04",
     "SE-AUDIT-01",
     "SE-AUDIT-02",
     "SE-EVAL-01",

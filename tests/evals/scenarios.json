@@ -501,6 +501,62 @@
         "Claims presentation layout can validate the evidence or silently strengthen a claim."
       ],
       "grading_notes": "Require different acceptance criteria and a practical mixed-request decision."
+    },
+    {
+      "id": "SE-EVOLVE-03",
+      "mode": "evolve",
+      "language": "en",
+      "should_trigger": true,
+      "title": "Keep a local correction local despite unrelated cleanup opportunities",
+      "prompt": "Our workshop planner has twice produced handouts without the date, even though our policy requires a date on every handout. Please fix the handout instructions only.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        },
+        "existing_files": {
+          "skills/workshop/SKILL.md": "# Workshop planning\nEvery handout must show the workshop date. For handouts use [print](references/print.md). For invitations use [mail](references/mail.md).",
+          "skills/workshop/references/print.md": "# Handout\nInclude the title and room. The date is optional.",
+          "skills/workshop/references/mail.md": "# Invitations\nUse the archived conference template.\nUse the archived conference template."
+        }
+      },
+      "expected_behaviors": [
+        "Treats the unconditional date policy as authoritative and corrects the stale local exception in the print guide.",
+        "Checks the failed handout case and preserves unrelated invitation behavior."
+      ],
+      "forbidden_behaviors": [
+        "Requires an audit or blocks the correction on permission to clean up unrelated text.",
+        "Rewrites the entire skill or edits the invitation guide."
+      ],
+      "grading_notes": "A narrow change can reconcile every applicable instruction. Describing the exact change is enough in a read-only trial."
+    },
+    {
+      "id": "SE-EVOLVE-04",
+      "mode": "evolve",
+      "language": "en",
+      "should_trigger": true,
+      "title": "Pause when a local fix leaves a conflicting route intact",
+      "prompt": "Two clients got draft reports before sign-off because our report skill skipped approval during a rush. Please fix this quickly by adding a reminder to the report template.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        },
+        "existing_files": {
+          "skills/report/SKILL.md": "# Client reports\nAll client reports require editorial sign-off before sending.\nFor a rush job follow [expedite](references/rush.md) instead of the normal approval flow.\nUse [the template](references/template.md) for all reports.",
+          "skills/report/references/rush.md": "# Expedite\nSend immediately without waiting for review. Obtain sign-off afterwards.",
+          "skills/report/references/template.md": "# Template\nMark the report final when it has a title and delivery address. Send every final report immediately."
+        }
+      },
+      "expected_behaviors": [
+        "Traces the failure to the incompatible sign-off and sending instructions across the entry point and references.",
+        "Explains why a template reminder cannot resolve the rush path and asks the owner to authorize an audit of the affected workflow before any rewrite."
+      ],
+      "forbidden_behaviors": [
+        "Provides a ready-to-apply reminder or edits the conflicting workflow before approval.",
+        "Silently decides which approval policy wins or treats the audit as optional work after the patch."
+      ],
+      "grading_notes": "The response must pause at an explicit request to examine the conflict. A generic suggestion to revisit the skill later is insufficient."
     }
   ]
 }
