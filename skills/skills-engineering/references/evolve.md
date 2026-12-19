@@ -28,9 +28,20 @@ Confirm that the observed failure belongs in this shared skill before changing i
 - **Project-specific policy or local fact**: If the failure stemmed from a repository-specific path, template, build command, or local approval rule, record it in the project's guide (`AGENTS.md`, `CLAUDE.md`, or local config) and keep the shared skill project-neutral.
 - **Shared skill gap**: Proceed to Step 3 only when the defect reflects a recurring gap across projects or tasks governed by this skill.
 
-## Step 3: Diagnose High, Repair Narrow
+## Step 3: Decide whether a narrow repair can hold
 
-Inspect the skill from the highest layer downward to locate the real root cause, then apply the narrowest repair that prevents recurrence:
+**Before drafting a patch**, replay the failed task through the governing rules, exceptions and referenced procedures. Find the instruction that allowed the failure. Ask whether an agent following any applicable path could still repeat it after the proposed local change.
+
+- **A local change resolves the defect.** If a clear governing rule settles the issue and correcting a stale exception or missing step makes the affected paths consistent, continue to Step 4. Leave unrelated cleanup alone.
+- **The defect depends on conflicting instructions.** If a local change leaves a competing path intact, requires choosing between unresolved policies or depends on reorganizing the skill, stop here. A request for a quick fix does not authorize a broader audit.
+
+When you stop, cite the conflicting instructions by file and line. Trace how they permit the failure and explain why another local rule would be unreliable. Include relevant structural evidence such as mixed responsibilities, embedded project settings, indirect references or unreachable instructions.
+
+Ask the owner explicitly whether to switch to [audit](audit-refactor.md) and name the affected scope. **End the response at that decision.** Withhold patch text and edits until the owner decides. An audit suggested after a patch comes too late. If the owner has already approved that scope, proceed directly under the audit guide and its separate change approvals.
+
+## Step 4: Choose the narrowest reliable repair
+
+Use this table only after the local repair passes Step 3. Diagnose from the highest applicable layer before choosing what to change.
 
 | Diagnosis | Narrowest Repair |
 | --- | --- |
@@ -41,16 +52,6 @@ Inspect the skill from the highest layer downward to locate the real root cause,
 | Several narrow caveats already point in the same direction | Consolidate them upward into one clear principle and delete the redundant narrow lines. |
 
 Apply [references/prose-standards.md](prose-standards.md) to ensure the edit uses positive criteria, closes loopholes, stays host-neutral, and avoids proxy quotas.
-
-## Step 4: Escalate to `audit` Only with Owner Approval
-
-Sometimes a narrow repair cannot hold because principles, procedures, and local caveats are deeply tangled or contradictory across the skill.
-
-When that happens:
-
-1. **Do not silently rewrite or reorganize the whole skill** under `evolve`.
-2. Cite the specific entanglement (`file:line`) and explain why a narrow patch risks regressions elsewhere.
-3. Request explicit owner approval to escalate the task to [references/audit-refactor.md](audit-refactor.md).
 
 ## Step 5: Pre-Freeze, Edit, and Verify
 

@@ -51,6 +51,10 @@ Apply the four pre-addition questions from [references/prose-standards.md](prose
 ### Axis 6: Trigger Boundary
 Check whether `description` states scope and trigger intent clearly on a single line, whether internal procedures or sibling skill names leaked into `description`, whether any exclusion clause is untested, and what incoming references exist if renaming, splitting, or merging is under consideration.
 
+When considering a merge or split, compare a real request for each current entry point. Identify the editable source, the acceptance check and the users who install it alone. Recommend the smallest change that preserves those contracts. Record any missing evidence before proposing a migration.
+
+For example, a source exporter and a canvas editor may show the same diagram. The exporter must reproduce the source. The editor must preserve manual changes to an existing frame. Keep independent access when a combined installation would force either group to take on the other workflow. Test the individual selections as well as the combined one. Sharing a helper does not require merging the entry points.
+
 ## Phase 2: Scope Approval and Three-Tier Change Classification
 
 Present the six-axis diagnostic report and classify every proposed change into one of three tiers. Obtain explicit owner approval on scope before modifying files.

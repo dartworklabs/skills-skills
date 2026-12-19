@@ -12,8 +12,16 @@ Creating an unnecessary skill adds maintenance overhead and consumes startup met
 | --- | --- | --- |
 | **1. One-off task fix** | Applies only to the current task, file, or response | Resolve the issue in the current task. Create no skill and modify no shared skill files. |
 | **2. Project-specific policy or local context** | Holds only for one repository (local directory paths, database ports, build commands, client templates, repository conventions, named approvers) | Record the guidance in the project's guide (`AGENTS.md`, `CLAUDE.md`, or local configuration). Do not create a shared skill. |
-| **3. Extension of an existing routing skill** | Shares a trigger domain with an existing skill (for example, adding a new output format or workflow branch to an existing writing or review skill) | Check the Source-of-Truth Location Gate and preserve the target skill's language (Step 2), pre-freeze regression and near-miss scenarios before editing (Step 3), add a direct 1-hop file under that skill's `references/` directory linked from its `SKILL.md` dispatch table instead of creating a sibling micro-skill, and verify via Step 4. |
+| **3. Extension of an existing routing skill** | Adds a stage or format to the same user outcome while preserving the existing editing and installation scope | Check the Source-of-Truth Location Gate and preserve the target skill's language (Step 2), pre-freeze regression and near-miss scenarios before editing (Step 3), add a direct 1-hop file under that skill's `references/` directory linked from its `SKILL.md` dispatch table instead of creating a sibling micro-skill, and verify via Step 4. |
 | **4. New shared skill** | Recurring judgment standard, workflow, or domain capability reused across projects with a distinct trigger boundary | Proceed to Step 2 and author a new self-contained skill folder. |
+
+### Choose between an extension and a separate skill
+
+Complete this sentence for both the existing skill and the proposed addition. “When the user asks for ___, we work on ___ and finish when ___.” Compare the answers using the boundary principle in the operating philosophy.
+
+For example, a briefing planner can arrange approved claims into a timed sequence. An outline request ends with the sequence. Print and browser versions can use separate references for pagination and rendering. Both must preserve the supplied figures. Deciding whether the cited study supports a claim requires a separate evidence review. For a mixed request, flag unresolved claims and plan with the confirmed material.
+
+If the two workflows need different owners or release schedules, decide where each belongs before adding files. Keep a standalone workflow complete enough to verify its own output.
 
 ### Standing-Rule Migration Check (Always-Loaded Project Rules)
 

@@ -19,7 +19,7 @@ The Handbook owns the current design rationale, invariants, and verification pro
 | Skill behavioral contract (principles, routing, mode guides, safety gates) | `skills/skills-engineering/SKILL.md`, `skills/skills-engineering/references/*.md` | Current reality | Documents invariants, rationale, and constraints |
 | Static validator CLI surface and rule implementation | `skills/skills-engineering/scripts/validate_skill.py` | Current reality | Documents CLI contract, rule boundaries, and rationale |
 | Self-evaluation scenarios and automated test suite | `tests/evals/scenarios.json`, `tests/` | Current reality | Documents pre-freeze policy and two-layer review truth |
-| Recorded dogfooding audit and behavioral evaluation evidence | `docs/evals/2026-12-14-dogfood-report.md` | Current reality | Summarizes active gate status without conflating lint with behavior |
+| Recorded dogfooding audit and behavioral evaluation evidence | `docs/evals/2026-12-14-dogfood-report.md`, `docs/evals/2026-12-19-skill-boundaries.md` | Current reality | Summarizes active gate status without conflating lint with behavior |
 | Release security and CI gates | `.github/workflows/ci.yml`, `.github/CODEOWNERS` | Current reality (remote branch protection pending Stage 5) | Documents pre-merge gates and public-visibility rules |
 | Public documentation and license notice | `README.md`, `LICENSE`, `skills/skills-engineering/LICENSE` | Current reality | Documents information boundary between skill prose and README |
 | Current design rationale, invariants, and verification gates | `docs/handbook/*.md` | Current reality | Direct owner |
@@ -38,12 +38,20 @@ Every instruction in an agent skill belongs to one of four distinct layers:
 - **Required procedures and checks**: Mandatory steps, approval gates, and deterministic checks where omission creates significant risk. Mechanically verifiable checks belong in deterministic scripts rather than prose.
 - **Environment and tool details**: Static facts such as paths, template locations, and CLI commands that the agent cannot infer. They belong in a dedicated prerequisites block beside the task or are delegated to project-level guides (`AGENTS.md`).
 
+### Repository and skill boundaries
+
+For repository placement, compare ownership, review expectations and release cycles. Stable standards and rapidly changing tools may need separate releases. Each production workflow still carries the checks it needs to deliver a trustworthy result.
+
+For skill scope, compare the request, editable source and completion criteria. A single entry point can route planning, production and review to different references and stop at the requested stage. Different renderers may share that entry point while retaining their own output checks. Independent editing rights, preservation rules or installation needs can justify separate entry points even when the previews match.
+
+The operating philosophy in `skills/skills-engineering/SKILL.md` owns this decision. The creation guide applies it when extending a router. The audit guide asks what each existing caller and partial installation would gain or lose. Guidance on scope grants no permission to merge or rename a published skill.
+
 ### Full-Lifecycle Routing Modes
 
 `skills-engineering` covers the entire skill lifecycle through four direct entry rows without weakening creation triggers:
 
 - **`create`**: Runs four-way triage (one-off fix, project guide, extend an existing routing skill with a reference file, or new shared skill), handles standing-rule migrations from always-loaded project rule files, and drafts role-separated skills with pre-frozen `none` vs `new` checks.
-- **`evolve`**: Starts from a concrete observed failure, re-applies triage, diagnoses from higher-level principles first, repairs at the narrowest scope, and escalates to `audit` only with explicit owner approval when roles are too tangled for a narrow fix.
+- **`evolve`**: Traces a concrete failure through the applicable instructions before proposing a repair. A clear governing policy can resolve a stale local exception. If a competing path would still permit the failure or policy precedence is unresolved, explain the conflict and pause for explicit approval to audit the affected scope. Unrelated cleanup does not block a local fix.
 - **`audit`**: Evaluates legacy skills or skill libraries on a six-axis diagnostic rubric and executes owner-approved refactoring across three change tiers (same-file reorganization, load-path change, policy/scope change).
 - **`eval`**: Applies pre-frozen scenarios, tiered verification gates, blind `none`/`base`/`new` comparisons, near-miss false-trigger probes, and a fallback minimal manual procedure when no automated harness is present.
 

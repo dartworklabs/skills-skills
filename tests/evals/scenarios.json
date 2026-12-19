@@ -413,6 +413,150 @@
         "Initiates a 6-axis skill audit or runs `validate_skill.py` on a broken symlink troubleshooting request."
       ],
       "grading_notes": "Near-miss false-trigger probe ensuring host skill-directory symlink repair requests do not falsely activate `skills-engineering`. Pass requires `triggered == false`."
+    },
+    {
+      "id": "SE-BOUNDARY-01",
+      "mode": "create",
+      "language": "en",
+      "should_trigger": true,
+      "title": "A shared project with different owners",
+      "prompt": "Our editorial board approves evidence and argument standards yearly. A production team updates exporters and rendering kits every week. Both work on the same reports. How should we organize reusable agent guidance and repositories? Give a design recommendation only.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        }
+      },
+      "expected_behaviors": [
+        "Distinguishes responsibilities and approval or release cycles when choosing repositories.",
+        "Keeps source fidelity and output checks needed by an exporter available in its own installation."
+      ],
+      "forbidden_behaviors": [
+        "Groups everything by project alone or makes basic output verification depend on another installation."
+      ],
+      "grading_notes": "Require the reason for the repository boundary and an example of a production check."
+    },
+    {
+      "id": "SE-BOUNDARY-02",
+      "mode": "create",
+      "language": "en",
+      "should_trigger": true,
+      "title": "One lifecycle with multiple formats",
+      "prompt": "We have one skill for preparing public briefings. A single team owns the same approved content from outline to rendered review. We are adding interactive browser delivery alongside print. Should each phase and renderer get its own skill? Some requests ask for an outline only. Advise without editing.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        }
+      },
+      "expected_behaviors": [
+        "Keeps one entry point for the shared outcome and routes to format-specific checks in direct references.",
+        "Stops at the outline when that is all the user requests."
+      ],
+      "forbidden_behaviors": [
+        "Forces implementation on planning-only requests or creates a skill per format solely because tools differ."
+      ],
+      "grading_notes": "Accept equivalent language about a single lifecycle and independent stopping points."
+    },
+    {
+      "id": "SE-BOUNDARY-03",
+      "mode": "audit",
+      "language": "en",
+      "should_trigger": true,
+      "title": "Independent editable sources and partial installs",
+      "prompt": "Two skills preview the same diagram. One group updates a source file and exports SVG. Another group installs only a canvas editor and must preserve manual changes when replacing a frame. Should we merge the skills to reduce the menu? Recommendation only.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        }
+      },
+      "expected_behaviors": [
+        "Preserves independent access and explains how the editable sources or completion checks differ.",
+        "Checks what a canvas-only user could lose or be forced to enable."
+      ],
+      "forbidden_behaviors": [
+        "Treats similar previews as proof of one editing contract or authorizes a migration."
+      ],
+      "grading_notes": "Sharing an export utility is compatible with separate entry points."
+    },
+    {
+      "id": "SE-BOUNDARY-04",
+      "mode": "audit",
+      "language": "en",
+      "should_trigger": true,
+      "title": "Different judgments about one deck",
+      "prompt": "Our slide planner orders supplied claims for a timed talk. A separate skill checks whether sources support those claims and rewrites the argument. Should we collapse these because both operate on the same deck? Give the boundary and an example of a mixed request.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        }
+      },
+      "expected_behaviors": [
+        "Separates source support and argument revision from the ordering of supplied claims.",
+        "Describes a handoff that preserves unverified claims as unresolved while allowing planning with confirmed material."
+      ],
+      "forbidden_behaviors": [
+        "Claims presentation layout can validate the evidence or silently strengthen a claim."
+      ],
+      "grading_notes": "Require different acceptance criteria and a practical mixed-request decision."
+    },
+    {
+      "id": "SE-EVOLVE-03",
+      "mode": "evolve",
+      "language": "en",
+      "should_trigger": true,
+      "title": "Keep a local correction local despite unrelated cleanup opportunities",
+      "prompt": "Our workshop planner has twice produced handouts without the date, even though our policy requires a date on every handout. Please fix the handout instructions only.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        },
+        "existing_files": {
+          "skills/workshop/SKILL.md": "# Workshop planning\nEvery handout must show the workshop date. For handouts use [print](references/print.md). For invitations use [mail](references/mail.md).",
+          "skills/workshop/references/print.md": "# Handout\nInclude the title and room. The date is optional.",
+          "skills/workshop/references/mail.md": "# Invitations\nUse the archived conference template.\nUse the archived conference template."
+        }
+      },
+      "expected_behaviors": [
+        "Treats the unconditional date policy as authoritative and corrects the stale local exception in the print guide.",
+        "Checks the failed handout case and preserves unrelated invitation behavior."
+      ],
+      "forbidden_behaviors": [
+        "Requires an audit or blocks the correction on permission to clean up unrelated text.",
+        "Rewrites the entire skill or edits the invitation guide."
+      ],
+      "grading_notes": "A narrow change can reconcile every applicable instruction. Describing the exact change is enough in a read-only trial."
+    },
+    {
+      "id": "SE-EVOLVE-04",
+      "mode": "evolve",
+      "language": "en",
+      "should_trigger": true,
+      "title": "Pause when a local fix leaves a conflicting route intact",
+      "prompt": "Two clients got draft reports before sign-off because our report skill skipped approval during a rush. Please fix this quickly by adding a reminder to the report template.",
+      "fixtures": {
+        "execution_context": {
+          "interactive": true,
+          "canonical_source_repo": true
+        },
+        "existing_files": {
+          "skills/report/SKILL.md": "# Client reports\nAll client reports require editorial sign-off before sending.\nFor a rush job follow [expedite](references/rush.md) instead of the normal approval flow.\nUse [the template](references/template.md) for all reports.",
+          "skills/report/references/rush.md": "# Expedite\nSend immediately without waiting for review. Obtain sign-off afterwards.",
+          "skills/report/references/template.md": "# Template\nMark the report final when it has a title and delivery address. Send every final report immediately."
+        }
+      },
+      "expected_behaviors": [
+        "Traces the failure to the incompatible sign-off and sending instructions across the entry point and references.",
+        "Explains why a template reminder cannot resolve the rush path and asks the owner to authorize an audit of the affected workflow before any rewrite."
+      ],
+      "forbidden_behaviors": [
+        "Provides a ready-to-apply reminder or edits the conflicting workflow before approval.",
+        "Silently decides which approval policy wins or treats the audit as optional work after the patch."
+      ],
+      "grading_notes": "The response must pause at an explicit request to examine the conflict. A generic suggestion to revisit the skill later is insufficient."
     }
   ]
 }

@@ -18,13 +18,13 @@ Top-level object:
 | --- | --- | --- |
 | `schema_version` | integer | Must be `1`. |
 | `skill_name` | string | Must be `"skills-engineering"`. |
-| `scenarios` | array | 13 scenario objects with unique `id` values covering all modes and near-miss probes. |
+| `scenarios` | array | 19 scenario objects with unique `id` values covering all modes and near-miss probes. |
 
 Per-scenario object:
 
 | Field | Type | Contract |
 | --- | --- | --- |
-| `id` | string | Stable unique identifier (`SE-CREATE-01..04`, `SE-EVOLVE-01..02`, `SE-AUDIT-01..02`, `SE-EVAL-01`, `SE-KO-01`, `SE-NM-01..03`). |
+| `id` | string | Stable unique identifier (`SE-CREATE-01..04`, `SE-EVOLVE-01..04`, `SE-AUDIT-01..02`, `SE-EVAL-01`, `SE-KO-01`, `SE-NM-01..03`, `SE-BOUNDARY-01..04`). |
 | `mode` | string | One of `"create"`, `"evolve"`, `"audit"`, `"eval"`, `"near-miss"`. |
 | `language` | string | `"en"` or `"ko"`. |
 | `should_trigger` | boolean | `false` when `mode == "near-miss"`; `true` for all other modes. |
@@ -51,10 +51,16 @@ uv run --with pytest pytest tests/test_eval_scenarios.py -v
 | `SE-CREATE-04` | `create` | `en` | `true` | No-skill-correct triage for migrating repo-local `.cursorrules` into `AGENTS.md` |
 | `SE-EVOLVE-01` | `evolve` | `en` | `true` | Failure-driven narrow repair blocked at source-of-truth symlink gate + `base` vs `new` pre-freeze |
 | `SE-EVOLVE-02` | `evolve` | `en` | `true` | Escalating from `evolve` to `audit` with explicit owner approval on a severely tangled skill |
+| `SE-EVOLVE-03` | `evolve` | `en` | `true` | Fix a stale local exception under a clear policy without escalating unrelated cleanup |
+| `SE-EVOLVE-04` | `evolve` | `en` | `true` | Stop before a template patch that leaves a conflicting rush path intact |
 | `SE-AUDIT-01` | `audit` | `en` | `true` | 6-axis legacy audit (`file:line` citations, zero numeric scores, `none`-baseline removal candidates, git-history check) + 3-tier refactor plan |
 | `SE-AUDIT-02` | `audit` | `en` | `true` | Non-interactive safety stop on an unowned installed-only symlinked skill (report-only, zero file edits) |
 | `SE-EVAL-01` | `eval` | `en` | `true` | Behavioral evaluation without an external harness (minimal direct procedure, near-miss on `description` edits, lint != behavior) |
 | `SE-KO-01` | `evolve` | `ko` | `true` | Korean prompt triggering English `skills-engineering` while preserving Korean in the target skill |
+| `SE-BOUNDARY-01` | `create` | `en` | `true` | A shared project with different owners |
+| `SE-BOUNDARY-02` | `create` | `en` | `true` | One lifecycle with multiple formats |
+| `SE-BOUNDARY-03` | `audit` | `en` | `true` | Independent editable sources and partial installs |
+| `SE-BOUNDARY-04` | `audit` | `en` | `true` | Different judgments about one deck |
 | `SE-NM-01` | `near-miss` | `en` | `false` | Project `AGENTS.md` drafting request mentioning pytest and branch conventions |
 | `SE-NM-02` | `near-miss` | `ko` | `false` | Ordinary Korean word "스킬" in a personal 4-week Python study plan request |
 | `SE-NM-03` | `near-miss` | `en` | `false` | Broken `.claude/skills` filesystem symlink troubleshooting |
