@@ -19,7 +19,7 @@ The Handbook owns the current design rationale, invariants, and verification pro
 | Skill behavioral contract (principles, routing, mode guides, safety gates) | `skills/skills-engineering/SKILL.md`, `skills/skills-engineering/references/*.md` | Current reality | Documents invariants, rationale, and constraints |
 | Static validator CLI surface and rule implementation | `skills/skills-engineering/scripts/validate_skill.py` | Current reality | Documents CLI contract, rule boundaries, and rationale |
 | Self-evaluation scenarios and automated test suite | `tests/evals/scenarios.json`, `tests/` | Current reality | Documents pre-freeze policy and two-layer review truth |
-| Recorded dogfooding audit and behavioral evaluation evidence | `docs/evals/2026-12-14-dogfood-report.md` | Current reality | Summarizes active gate status without conflating lint with behavior |
+| Recorded dogfooding audit and behavioral evaluation evidence | `docs/evals/2026-12-14-dogfood-report.md`, `docs/evals/2026-12-19-skill-boundaries.md` | Current reality | Summarizes active gate status without conflating lint with behavior |
 | Release security and CI gates | `.github/workflows/ci.yml`, `.github/CODEOWNERS` | Current reality (remote branch protection pending Stage 5) | Documents pre-merge gates and public-visibility rules |
 | Public documentation and license notice | `README.md`, `LICENSE`, `skills/skills-engineering/LICENSE` | Current reality | Documents information boundary between skill prose and README |
 | Current design rationale, invariants, and verification gates | `docs/handbook/*.md` | Current reality | Direct owner |
@@ -37,6 +37,14 @@ Every instruction in an agent skill belongs to one of four distinct layers:
 - **Situational guidelines**: Context-specific structures and criteria for particular audiences, formats, or stages. They live in 1-hop `references/*.md` files so the agent loads them only when relevant.
 - **Required procedures and checks**: Mandatory steps, approval gates, and deterministic checks where omission creates significant risk. Mechanically verifiable checks belong in deterministic scripts rather than prose.
 - **Environment and tool details**: Static facts such as paths, template locations, and CLI commands that the agent cannot infer. They belong in a dedicated prerequisites block beside the task or are delegated to project-level guides (`AGENTS.md`).
+
+### Repository and skill boundaries
+
+For repository placement, compare ownership, review expectations and release cycles. Stable standards and rapidly changing tools may need separate releases. Each production workflow still carries the checks it needs to deliver a trustworthy result.
+
+For skill scope, compare the request, editable source and completion criteria. A single entry point can route planning, production and review to different references and stop at the requested stage. Different renderers may share that entry point while retaining their own output checks. Independent editing rights, preservation rules or installation needs can justify separate entry points even when the previews match.
+
+The operating philosophy in `skills/skills-engineering/SKILL.md` owns this decision. The creation guide applies it when extending a router. The audit guide asks what each existing caller and partial installation would gain or lose. Guidance on scope grants no permission to merge or rename a published skill.
 
 ### Full-Lifecycle Routing Modes
 

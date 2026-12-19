@@ -26,15 +26,15 @@ A shared artifact may have independently edited sources. Where ownership, standa
 
 ## Task 1. Freeze the evaluation
 
-- [ ] Step 1: Add repository, lifecycle, format and editing cases in `tests/evals/scenarios.json`. Confirm the old inventory test flags the additions.
-- [ ] Step 2: Update `tests/test_eval_scenarios.py` and `tests/evals/README.md`. Run the schema test. Expect all original cases unchanged and all new IDs covered. Commit before prose edits.
+- [x] Step 1: Add repository, lifecycle, format and editing cases in `tests/evals/scenarios.json`. Confirm the old inventory test flags the additions.
+- [x] Step 2: Update `tests/test_eval_scenarios.py` and `tests/evals/README.md`. Run the schema test. Expect all original cases unchanged and all new IDs covered. Commit before prose edits.
 
 ## Task 2. Apply the decision
 
-- [ ] Step 1: Add the decision test in `skills/skills-engineering/SKILL.md`. Apply it in `references/create.md` and `references/audit-refactor.md` under that skill. Check that approval gates, public names and mode dispatch remain intact.
-- [ ] Step 2: Compare masked responses for all cases under the three conditions in the verification contract. Expect no regression or false trigger. Record limitations and any follow-up in `docs/evals/2026-12-19-skill-boundaries.md`. Commit the guidance and findings.
+- [x] Step 1: Add the decision test in `skills/skills-engineering/SKILL.md`. Apply it in `references/create.md` and `references/audit-refactor.md` under that skill. Check that approval gates, public names and mode dispatch remain intact.
+- [x] Step 2: Compare masked responses for all cases under the three conditions in the verification contract. Expect no regression or false trigger. Record limitations and any follow-up in `docs/evals/2026-12-19-skill-boundaries.md`. Commit the guidance and findings.
 
 ## Task 3. Review and sync
 
-- [ ] Step 1: Compare the diff against the design. Sync the purpose and verification topics in `docs/handbook/`. Check that current evidence and historical baselines are distinct.
-- [ ] Step 2: Run the full test suite, strict self-validation and repository checker specified in `docs/handbook/verification.md`. Expect no failures. Commit the synchronized documents and open a PR.
+- [x] Step 1: Compare the diff against the design. Sync the purpose and verification topics in `docs/handbook/`. Check that current evidence and historical baselines are distinct.
+- [x] Step 2: Run the full test suite, strict self-validation and repository checker specified in `docs/handbook/verification.md`. Expect no failures. Commit the synchronized documents and open a PR.
