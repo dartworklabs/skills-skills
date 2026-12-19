@@ -39,3 +39,7 @@ Use one worked example. Arranging supplied claims into timed slides belongs with
 ## Verification and stopping rule
 
 Axis 6 permits bounded prose evaluation after approval. Commit additional boundary cases before changing prose. Run the existing suite and new cases with no guidance, baseline and candidate under matched conditions. Mask conditions for grading. Check for false triggers, lost safeguards and independent installation regressions. Stop on a failed criterion and record the evidence. Keep static tests, strict validation and public hygiene results separate from behavioral findings.
+
+## Approval
+
+The requesting owner explicitly approved revision `15f0427` on 2026-12-19 for implementation and a pull request. Publication remains separate.
