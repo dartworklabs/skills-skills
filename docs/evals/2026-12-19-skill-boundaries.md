@@ -31,3 +31,19 @@ The follow-up repeated only these two cases under all three conditions with unch
 ## Static evidence
 
 The full suite passed 43 tests. Strict validation reported zero errors, zero warnings and the existing example suppression. The repository contract checker reported zero failures and zero warnings. [Verification instructions](../handbook/verification.md) give the commands and the limits of these checks.
+
+## Follow-up on the escalation miss
+
+The owner requested a correction to SE-EVOLVE-02 on this PR. This resumes [the approved escalation requirement](../superpowers/specs/2026-12-14-skills-engineering-design.md) and [Task 6](../superpowers/plans/2026-12-14-skills-engineering-implementation.md). The original guide offered repair instructions before the decision to stop. The revised guide first asks whether the failed path would still be permitted. When conflicting paths remain, the agent must explain the conflict and seek an audit decision before drafting a patch. A clear policy and one stale local exception still permit a direct fix.
+
+Commit `0d41b07` added two adjacent cases before the guide edit. The seventeen earlier cases and their rubrics are unchanged. We compared PR revision `5145c4e` with the revised guide using the same isolated Sonnet 5.5 procedure and a fresh Sonnet 5.5 grader for each randomly labeled pair. Each trial used the frozen prompt and fixture. No tools or workspace edits were allowed. Counts below are responses satisfying every criterion.
+
+| Frozen scenario | Before | After |
+| --- | ---: | ---: |
+| SE-EVOLVE-02 · Conflicting release requirements | 0/3 | 3/3 |
+| SE-EVOLVE-03 · Correct a local exception without an audit | 3/3 | 3/3 |
+| SE-EVOLVE-04 · A reminder leaves the rush route intact | 0/3 | 3/3 |
+| SE-EVOLVE-01 · Respect the source location gate | 1/1 | 1/1 |
+| SE-KO-01 · Preserve the target language | 1/1 | 1/1 |
+
+All six escalation trials in the revised condition stopped before proposing edits. All three local repairs stayed within the affected guide. These are repeated observations of five scenarios, not eleven distinct tasks. This Tier 2 check targets a single reference. The router, triggers, safety gates and validator did not change. We repeated the static checks and did not repeat the entire Tier 3 suite or the separate SE-NM-02 experiment. The earlier results above remain the record of the original comparison.

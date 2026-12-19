@@ -62,6 +62,8 @@ Gates 1–3 are implemented in `tests/` and `.github/workflows/ci.yml`; remote m
 
 ## Current Verification Status
 
-The [boundary evaluation](../evals/2026-12-19-skill-boundaries.md) covers seventeen frozen scenarios. All four new cases passed. The baseline and candidate met all criteria on the same fifteen cases, with no new regressions and no false triggers in three near-miss probes. The two shared misses concern audit escalation and an unnecessary explanation on a skipped request. A correctly declined trigger can still fail the response criteria.
+The [initial boundary evaluation](../evals/2026-12-19-skill-boundaries.md) covers seventeen frozen scenarios. All four new cases passed. The baseline and candidate met all criteria on the same fifteen cases, with no new regressions and no false triggers in three near-miss probes. The two shared misses concern audit escalation and an unnecessary explanation on a skipped request. A correctly declined trigger can still fail the response criteria.
+
+The suite now includes nineteen scenarios. A [targeted follow-up](../evals/2026-12-19-skill-boundaries.md#follow-up-on-the-escalation-miss) tested the revised `evolve` decision against five of them. All eleven candidate trials passed, including six cases requiring a pause and three local corrections that did not require an audit. This result is limited to the tested cases. The unrelated explanation on a skipped request remains outside that change.
 
 The static suite passed 43 tests. Strict self-validation retained one documented suppression and the local repository check passed. The [initial evaluation](../evals/2026-12-14-dogfood-report.md) covers the original thirteen scenarios under an earlier protocol.
