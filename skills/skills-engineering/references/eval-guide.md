@@ -47,7 +47,7 @@ Appropriate for a narrow fix in a single reference file or isolated rule where p
 - Run a single-pass `base` vs `new` comparison on the pre-frozen failure reproduction scenario and any directly adjacent regression scenarios.
 
 ### Tier 3: Full Blind Behavioral & Trigger Evaluation (Major Changes & Adoption)
-Required for new skill creation (`create`), principle or safety-gate changes, load-path reorganizations (Tier 2/3 audits), trigger/`description` changes, capability-overlap pruning, and pre-release adoption.
+Required for new skill creation (`create`), principle or safety-gate changes, load-path reorganizations (change Tier 2 or 3 in [references/audit-refactor.md](audit-refactor.md), numbered separately from the verification tiers here), trigger/`description` changes, capability-overlap pruning, and pre-release adoption.
 
 - Run isolated clean-context trials comparing `none`, `base` (for revisions), and `new`.
 - Run all pre-frozen near-miss false-trigger probes.
