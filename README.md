@@ -69,13 +69,14 @@ skills/skills-engineering/
 
 ### Shared Safety Gates
 
-Every mode enforces five non-negotiable gates:
+Every mode enforces six non-negotiable gates:
 
 1. **Source-of-Truth Location Gate**: Stop before editing a symlink, skill-manager clone, or deployed copy; move to the canonical source repository or a development worktree.
 2. **Target Language Preservation**: Preserve a non-English target skill's language (for example, Korean) when revising or auditing unless translation is explicitly requested.
 3. **Non-Interactive Safety Stop**: In unattended runs without an approving owner, emit the diagnostic report and make zero file edits.
 4. **Pre-Freeze Before Behavioral Edits**: Lock reproduction prompts, near-miss probes, and grading criteria before editing behavioral prose.
 5. **Structural Check Is Not Behavioral Verification**: Never report a passing `validate_skill.py` run as proof of behavioral correctness.
+6. **Read-Only Bundled Validator**: Run the bundled structural validator without writing inside any skill folder.
 
 ## Static Structural Validator (`validate_skill.py`)
 

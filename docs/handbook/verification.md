@@ -13,7 +13,7 @@ Because this repository ships both executable Python code and natural-language b
 
 ## Gate Catalog
 
-Gates 1–3 are implemented in `tests/` and `.github/workflows/ci.yml`; remote merge-blocking enforcement on `main` activates once Stage 5 remote push and branch protection are configured.
+Gates 1–3 are implemented in `tests/` and `.github/workflows/ci.yml`; branch protection on `main` requires status checks before merge.
 
 ### Gate 1: Validator Unit, Property, and Integration Tests
 

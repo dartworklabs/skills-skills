@@ -42,7 +42,7 @@ Any violation of the invariants below stops implementation and escalates to desi
 
 | Invariant | Scope | Consequence of violation | Enforcement |
 | --- | --- | --- | --- |
-| **Fixed skill and catalog names** | `skills/skills-engineering/`, future `skm` catalog name `skills` | Renaming breaks installed project links and selection manifests | `arch-review(review)`, CI |
+| **Fixed skill and catalog names** | `skills/skills-engineering/`, `skm` catalog name `skills` | Renaming breaks installed project links and selection manifests | `arch-review(review)`, CI |
 | **Skill-folder self-containment** | `skills/skills-engineering/**` | `../` links, symlink escapes, or root dependencies break standalone installs | `validate_skill.py`, `verify-skill-repo.py` |
 | **Read-only skill directory** | `validate_skill.py` and bundled procedures | Writes inside shared clones pollute all linked projects and break sync | Unit tests, `arch-review(review)` |
 | **1-hop reachability** | `SKILL.md` -> `references/*.md` | Files unreachable directly from `SKILL.md` are skipped and obscure dependencies | `validate_skill.py` (`W001`, `W002`) |

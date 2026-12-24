@@ -20,7 +20,7 @@ The Handbook owns the current design rationale, invariants, and verification pro
 | Static validator CLI surface and rule implementation | `skills/skills-engineering/scripts/validate_skill.py` | Current reality | Documents CLI contract, rule boundaries, and rationale |
 | Self-evaluation scenarios and automated test suite | `tests/evals/scenarios.json`, `tests/` | Current reality | Documents pre-freeze policy and two-layer review truth |
 | Recorded dogfooding audit and behavioral evaluation evidence | `docs/evals/2026-12-14-dogfood-report.md`, `docs/evals/2026-12-19-skill-boundaries.md` | Current reality | Summarizes active gate status without conflating lint with behavior |
-| Release security and CI gates | `.github/workflows/ci.yml`, `.github/CODEOWNERS` | Current reality (remote branch protection pending Stage 5) | Documents pre-merge gates and public-visibility rules |
+| Release security and CI gates | `.github/workflows/ci.yml`, `.github/CODEOWNERS` | Current reality | Documents pre-merge gates and public-visibility rules |
 | Public documentation and license notice | `README.md`, `LICENSE`, `skills/skills-engineering/LICENSE` | Current reality | Documents information boundary between skill prose and README |
 | Current design rationale, invariants, and verification gates | `docs/handbook/*.md` | Current reality | Direct owner |
 | Historical decision context and alternative comparisons | `docs/adr/NNNN-*.md` (indexed by `docs/adr/index.md`) | Current reality (`ADR-0001` approved) | Distills active conclusions and constraints without requiring ADR reads |
