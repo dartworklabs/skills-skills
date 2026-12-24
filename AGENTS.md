@@ -12,7 +12,7 @@ This repository is `dartworklabs/skills-skills`, a public agent skill repository
 
 ## Repository Invariants
 
-- **Fixed identifiers**: The single routing skill is `skills-engineering` (`skills/skills-engineering/SKILL.md`), and its future `skm` catalog logical name is `skills`. Do not rename either.
+- **Fixed identifiers**: The single routing skill is `skills-engineering` (`skills/skills-engineering/SKILL.md`), and its `skm` catalog logical name is `skills`. Do not rename either.
 - **Canonical language**: All public documentation (`README.md`, `AGENTS.md`, `docs/`) and the `skills/skills-engineering/` bundle are authored in English.
 - **Self-containment and tool neutrality**: Files inside `skills/skills-engineering/` must never reference paths outside the skill folder (`../`), write inside the skill folder, or hardcode host-specific agent tools, paths, or skill managers.
 - **Pre-frozen evaluation scenarios**: Before editing skill prose that changes behavior, commit the reproduction inputs and grading criteria under `tests/evals/`.
